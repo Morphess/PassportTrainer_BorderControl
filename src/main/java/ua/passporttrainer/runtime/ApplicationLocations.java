@@ -1,5 +1,7 @@
 package ua.passporttrainer.runtime;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Objects;
@@ -8,13 +10,16 @@ import java.util.Objects;
 public record ApplicationLocations(
         Path cataloguePath,
         Path passportAssetsRoot,
-        Path applicationDatabasePath
+        Path applicationDatabasePath,
+        Path managedMediaRoot
 ) {
 
     public static final String CATALOGUE_PATH_PROPERTY = "passporttrainer.catalogue.path";
     public static final String ASSETS_ROOT_PROPERTY = "passporttrainer.assets.root";
     public static final String APPLICATION_DATABASE_PATH_PROPERTY =
             "passporttrainer.application.database.path";
+    public static final String MANAGED_MEDIA_ROOT_PROPERTY =
+            "passporttrainer.application.media.root";
 
     private static final Path DEFAULT_CATALOGUE_PATH =
             Path.of("data", "passport-catalogue", "passport-catalogue.sqlite");
@@ -26,20 +31,28 @@ public record ApplicationLocations(
         applicationDatabasePath = normalize(
                 applicationDatabasePath, "applicationDatabasePath"
         );
+        managedMediaRoot = normalize(managedMediaRoot, "managedMediaRoot");
+        requireSeparateRoots(passportAssetsRoot, managedMediaRoot);
     }
 
     public static ApplicationLocations fromSystemProperties() {
+        Path defaultDatabasePath = defaultApplicationDatabasePath(
+                System.getProperty("os.name", ""),
+                Path.of(System.getProperty("user.home", ".")),
+                System.getenv("LOCALAPPDATA"),
+                System.getenv("XDG_DATA_HOME")
+        );
+        Path databasePath = configuredPath(
+                APPLICATION_DATABASE_PATH_PROPERTY,
+                defaultDatabasePath
+        );
         return new ApplicationLocations(
                 configuredPath(CATALOGUE_PATH_PROPERTY, DEFAULT_CATALOGUE_PATH),
                 configuredPath(ASSETS_ROOT_PROPERTY, DEFAULT_ASSETS_ROOT),
+                databasePath,
                 configuredPath(
-                        APPLICATION_DATABASE_PATH_PROPERTY,
-                        defaultApplicationDatabasePath(
-                                System.getProperty("os.name", ""),
-                                Path.of(System.getProperty("user.home", ".")),
-                                System.getenv("LOCALAPPDATA"),
-                                System.getenv("XDG_DATA_HOME")
-                        )
+                        MANAGED_MEDIA_ROOT_PROPERTY,
+                        databasePath.resolveSibling("media")
                 )
         );
     }
@@ -82,6 +95,34 @@ public record ApplicationLocations(
         return configuredPath == null || configuredPath.isBlank()
                 ? defaultPath
                 : Path.of(configuredPath);
+    }
+
+    private static void requireSeparateRoots(Path passportAssetsRoot, Path managedMediaRoot) {
+        Path realAssets = canonicalForContainment(passportAssetsRoot);
+        Path realMedia = canonicalForContainment(managedMediaRoot);
+        if (realMedia.startsWith(realAssets) || realAssets.startsWith(realMedia)) {
+            throw new IllegalArgumentException(
+                    "Managed media storage must not overlap passport source assets"
+            );
+        }
+    }
+
+    private static Path canonicalForContainment(Path path) {
+        Path existing = path;
+        while (existing != null && !Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        if (existing == null) {
+            return path;
+        }
+        try {
+            return existing.toRealPath().resolve(existing.relativize(path)).normalize();
+        } catch (IOException exception) {
+            throw new IllegalArgumentException(
+                    "Cannot validate application location: " + path,
+                    exception
+            );
+        }
     }
 
     private static Path normalize(Path path, String name) {

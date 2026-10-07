@@ -109,13 +109,14 @@ The roadmap preserves the established architecture and product scope. Details re
 
 ## 12. Admin and Question Bank — Stage 14
 
-- **Status:** Stage 14A architecture gate, Stage 14B.1–14B.2 persistence/service foundation, and Stage 14C.1 Question Bank business workflows completed; no Admin UI or authored runtime integration is implemented.
+- **Status:** Stage 14A architecture gate, Stage 14B.1–14B.2 persistence/service foundation, Stage 14C.1 Question Bank workflows, and Stage 14C.2A managed ADMIN media backend completed; no Admin UI or authored runtime integration is implemented.
 - **Goal:** add authored questions, media, assessments, and generated/authored/hybrid execution without coupling runtime quiz state to Admin persistence.
 - **Delivered in Stage 14A:** Admin authorization/service/repository boundaries, authored content/versioning model, source-provider strategy, media ownership, result compatibility, and staged implementation decisions.
 - **Delivered in Stage 14B.1:** checksummed application V3 foundation tables; immutable authored Question/Version/Option, media, and minimal assessment models; persistence-only repository contracts; transactional fresh/V2 upgrade and rollback coverage; unchanged generated quiz and passport-catalogue boundaries.
 - **Delivered in Stage 14B.2:** concrete SQLite repositories for questions, immutable versions/options, media metadata, and minimal assessments; atomic version/option writes; deterministic reconstruction and archive persistence; authorization-aware Admin services with principal-derived creator IDs; application-database composition; and unchanged generated quiz/catalogue boundaries.
 - **Delivered in Stage 14C.1:** ADMIN-only atomic draft creation with version 1 and ordered options; JavaFX-independent content/version/lifecycle validation; immutable next-version updates for DRAFT and ACTIVE questions; terminal ARCHIVED state with no delete/restore; optional existing non-archived media-metadata links for question versions and individual options through application V4/V5; upgrade/rollback and workflow/authorization/atomicity coverage; unchanged generated runtime and read-only catalogue.
-- **Stage 14C.2:** separately scope the Question Bank JavaFX Admin UI and remaining media-management workflow.
+- **Delivered in Stage 14C.2A:** configurable per-user managed media storage outside passport assets; ADMIN-only generated-name PNG/JPEG import with decoded-content, size, dimension, MIME, and SHA-256 validation; staged file/SQLite compensation; immutable archive-retained files; typed containment-checking resolution with explicit checksum policy; V6 dimension persistence; and unchanged Question Bank link/runtime/catalogue boundaries.
+- **Stage 14C.2B:** separately scope the Question Bank and managed-media JavaFX Admin UI.
 - **Later Stage 14:** Assessment Builder/version publication, authored/hybrid runtime integration, and final regression.
 - **Dependencies:** Stage 13 users/authorization/results and the Stage 12 question-provider/result-provenance boundaries.
 

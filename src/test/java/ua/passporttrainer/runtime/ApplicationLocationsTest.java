@@ -6,13 +6,14 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ResourceLock("system-properties")
 class ApplicationLocationsTest {
 
     @Test
     void usesRepositoryRelativeDevelopmentDefaults() {
-        withProperties(null, null, null, () -> {
+        withProperties(null, null, null, null, () -> {
             ApplicationLocations locations = ApplicationLocations.fromSystemProperties();
 
             assertEquals(
@@ -23,6 +24,10 @@ class ApplicationLocationsTest {
                     Path.of("Зразки паспортних документів").toAbsolutePath().normalize(),
                     locations.passportAssetsRoot()
             );
+            assertEquals(
+                    locations.applicationDatabasePath().resolveSibling("media"),
+                    locations.managedMediaRoot()
+            );
         });
     }
 
@@ -31,11 +36,13 @@ class ApplicationLocationsTest {
         Path catalogue = Path.of("target", "configured-catalogue.sqlite");
         Path assets = Path.of("target", "configured-passport-assets");
         Path applicationDatabase = Path.of("target", "configured-application.sqlite");
+        Path managedMedia = Path.of("target", "configured-admin-media");
 
         withProperties(
                 catalogue.toString(),
                 assets.toString(),
                 applicationDatabase.toString(),
+                managedMedia.toString(),
                 () -> {
                     ApplicationLocations locations = ApplicationLocations.fromSystemProperties();
 
@@ -50,6 +57,10 @@ class ApplicationLocationsTest {
                     assertEquals(
                             applicationDatabase.toAbsolutePath().normalize(),
                             locations.applicationDatabasePath()
+                    );
+                    assertEquals(
+                            managedMedia.toAbsolutePath().normalize(),
+                            locations.managedMediaRoot()
                     );
                 }
         );
@@ -80,16 +91,35 @@ class ApplicationLocationsTest {
         );
     }
 
+    @Test
+    void rejectsManagedMediaRootOverlappingPassportAssets() {
+        Path assets = Path.of("target", "passport-assets").toAbsolutePath().normalize();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ApplicationLocations(
+                        Path.of("target", "catalogue.sqlite"),
+                        assets,
+                        Path.of("target", "application.sqlite"),
+                        assets.resolve("admin-media")
+                )
+        );
+    }
+
     private static void withProperties(
             String catalogue,
             String assets,
             String applicationDatabase,
+            String managedMedia,
             Runnable assertion
     ) {
         String previousCatalogue = System.getProperty(ApplicationLocations.CATALOGUE_PATH_PROPERTY);
         String previousAssets = System.getProperty(ApplicationLocations.ASSETS_ROOT_PROPERTY);
         String previousApplicationDatabase = System.getProperty(
                 ApplicationLocations.APPLICATION_DATABASE_PATH_PROPERTY
+        );
+        String previousManagedMedia = System.getProperty(
+                ApplicationLocations.MANAGED_MEDIA_ROOT_PROPERTY
         );
         try {
             setOrClear(ApplicationLocations.CATALOGUE_PATH_PROPERTY, catalogue);
@@ -98,6 +128,7 @@ class ApplicationLocationsTest {
                     ApplicationLocations.APPLICATION_DATABASE_PATH_PROPERTY,
                     applicationDatabase
             );
+            setOrClear(ApplicationLocations.MANAGED_MEDIA_ROOT_PROPERTY, managedMedia);
             assertion.run();
         } finally {
             setOrClear(ApplicationLocations.CATALOGUE_PATH_PROPERTY, previousCatalogue);
@@ -105,6 +136,10 @@ class ApplicationLocationsTest {
             setOrClear(
                     ApplicationLocations.APPLICATION_DATABASE_PATH_PROPERTY,
                     previousApplicationDatabase
+            );
+            setOrClear(
+                    ApplicationLocations.MANAGED_MEDIA_ROOT_PROPERTY,
+                    previousManagedMedia
             );
         }
     }

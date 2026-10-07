@@ -8,6 +8,7 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 import org.junit.jupiter.api.Test;
@@ -154,8 +155,10 @@ class SQLiteAdminRepositoryTest {
                 MediaReferenceType.PASSPORT_CATALOGUE,
                 "Ukraine/passport.png",
                 "image/png",
-                OptionalLong.empty(),
-                Optional.empty(),
+                OptionalLong.of(512),
+                Optional.of("a".repeat(64)),
+                OptionalInt.of(8),
+                OptionalInt.of(6),
                 administrator.id(),
                 NOW,
                 NOW,
@@ -174,9 +177,20 @@ class SQLiteAdminRepositoryTest {
         assertEquals(media, context.mediaRepository().create(media));
         assertEquals(assessment, context.assessmentRepository().create(assessment));
 
+        MediaMetadata mutatedMedia = new MediaMetadata(
+                media.mediaId(), media.referenceType(), "changed/path.png", media.mimeType(),
+                media.sizeBytes(), media.sha256(), media.widthPixels(), media.heightPixels(),
+                administrator.id(), NOW, LATER, false
+        );
+        assertThrows(
+                RepositoryAccessException.class,
+                () -> context.mediaRepository().update(mutatedMedia)
+        );
+
         MediaMetadata archivedMedia = new MediaMetadata(
                 media.mediaId(), media.referenceType(), media.reference(), media.mimeType(),
-                OptionalLong.of(512), Optional.of("a".repeat(64)), administrator.id(),
+                media.sizeBytes(), media.sha256(), media.widthPixels(), media.heightPixels(),
+                administrator.id(),
                 NOW, LATER, true
         );
         AssessmentDefinition archivedAssessment = new AssessmentDefinition(

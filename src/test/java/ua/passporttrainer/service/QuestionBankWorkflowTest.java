@@ -220,8 +220,8 @@ class QuestionBankWorkflowTest {
     void linksOnlyExistingNonArchivedMediaMetadata() throws Exception {
         ApplicationDatabaseContext context = openAsAdministrator("media.sqlite");
         MediaMetadata media = context.adminMediaService().createMetadata(
-                MediaReferenceType.UPLOADED_FILE,
-                "question-media/example.png",
+                MediaReferenceType.PASSPORT_CATALOGUE,
+                "catalogue/example.png",
                 "image/png",
                 OptionalLong.of(128),
                 Optional.of("a".repeat(64))
@@ -257,8 +257,8 @@ class QuestionBankWorkflowTest {
     void linksOptionMediaAndRetainsHistoricalReferenceAfterArchive() throws Exception {
         ApplicationDatabaseContext context = openAsAdministrator("option-media.sqlite");
         MediaMetadata media = context.adminMediaService().createMetadata(
-                MediaReferenceType.UPLOADED_FILE,
-                "question-media/option.png",
+                MediaReferenceType.PASSPORT_CATALOGUE,
+                "catalogue/option.png",
                 "image/png",
                 OptionalLong.of(256),
                 Optional.of("b".repeat(64))
@@ -289,8 +289,8 @@ class QuestionBankWorkflowTest {
     void rejectsMissingOrArchivedOptionMediaForNewLinks() throws Exception {
         ApplicationDatabaseContext context = openAsAdministrator("invalid-option-media.sqlite");
         MediaMetadata archived = context.adminMediaService().createMetadata(
-                MediaReferenceType.UPLOADED_FILE,
-                "question-media/archived-option.png",
+                MediaReferenceType.PASSPORT_CATALOGUE,
+                "catalogue/archived-option.png",
                 "image/png",
                 OptionalLong.empty(),
                 Optional.empty()

@@ -36,7 +36,10 @@ public final class PassportTrainerApplication extends Application {
         View initialView = View.START;
         try {
             ApplicationDatabaseContext applicationDatabaseContext =
-                    ApplicationDatabaseContext.open(locations.applicationDatabasePath());
+                    ApplicationDatabaseContext.open(
+                            locations.applicationDatabasePath(),
+                            locations.managedMediaRoot()
+                    );
             CatalogueApplicationContext catalogueContext =
                     CatalogueApplicationContext.openReadOnly(locations.cataloguePath());
             Clock sessionClock = Clock.systemUTC();

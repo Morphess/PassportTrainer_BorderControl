@@ -9,6 +9,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import ua.passporttrainer.media.ManagedMediaResolver;
+import ua.passporttrainer.media.ManagedMediaStorage;
 import ua.passporttrainer.repository.AssessmentRepository;
 import ua.passporttrainer.repository.MediaRepository;
 import ua.passporttrainer.repository.QuestionBankRepository;
@@ -60,6 +62,7 @@ public final class ApplicationDatabaseContext {
     private final AdminQuestionService adminQuestionService;
     private final AdminAssessmentService adminAssessmentService;
     private final AdminMediaService adminMediaService;
+    private final ManagedMediaResolver managedMediaResolver;
 
     private ApplicationDatabaseContext(
             ResultRepository resultRepository,
@@ -69,6 +72,7 @@ public final class ApplicationDatabaseContext {
             QuestionBankRepository questionBankRepository,
             MediaRepository mediaRepository,
             AssessmentRepository assessmentRepository,
+            ManagedMediaStorage managedMediaStorage,
             PasswordHasher passwordHasher,
             Clock clock,
             Supplier<String> idSupplier
@@ -90,6 +94,8 @@ public final class ApplicationDatabaseContext {
         this.assessmentRepository = Objects.requireNonNull(
                 assessmentRepository, "assessmentRepository"
         );
+        Objects.requireNonNull(managedMediaStorage, "managedMediaStorage");
+        managedMediaResolver = managedMediaStorage.resolver();
         Objects.requireNonNull(passwordHasher, "passwordHasher");
         Objects.requireNonNull(clock, "clock");
         Objects.requireNonNull(idSupplier, "idSupplier");
@@ -115,13 +121,24 @@ public final class ApplicationDatabaseContext {
                 authorizationService, assessmentRepository, clock, idSupplier
         );
         adminMediaService = new AdminMediaService(
-                authorizationService, mediaRepository, clock, idSupplier
+                authorizationService, mediaRepository, managedMediaStorage, clock, idSupplier
         );
     }
 
     public static ApplicationDatabaseContext open(Path databasePath)
             throws IOException, SQLException {
         Path normalizedPath = Objects.requireNonNull(databasePath, "databasePath")
+                .toAbsolutePath()
+                .normalize();
+        return open(normalizedPath, normalizedPath.resolveSibling("media"));
+    }
+
+    public static ApplicationDatabaseContext open(Path databasePath, Path managedMediaRoot)
+            throws IOException, SQLException {
+        Path normalizedPath = Objects.requireNonNull(databasePath, "databasePath")
+                .toAbsolutePath()
+                .normalize();
+        Path normalizedMediaRoot = Objects.requireNonNull(managedMediaRoot, "managedMediaRoot")
                 .toAbsolutePath()
                 .normalize();
         Files.createDirectories(normalizedPath.getParent());
@@ -135,6 +152,7 @@ public final class ApplicationDatabaseContext {
                 new SQLiteQuestionBankRepository(connectionProvider),
                 new SQLiteMediaRepository(connectionProvider),
                 new SQLiteAssessmentRepository(connectionProvider),
+                new ManagedMediaStorage(normalizedMediaRoot),
                 new Argon2PasswordHasher(),
                 Clock.systemUTC(),
                 () -> UUID.randomUUID().toString()
@@ -215,6 +233,10 @@ public final class ApplicationDatabaseContext {
 
     public AdminMediaService adminMediaService() {
         return adminMediaService;
+    }
+
+    public ManagedMediaResolver managedMediaResolver() {
+        return managedMediaResolver;
     }
 
 }

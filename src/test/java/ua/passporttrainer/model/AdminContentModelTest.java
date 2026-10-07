@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 import org.junit.jupiter.api.Test;
@@ -118,6 +119,8 @@ class AdminContentModelTest {
                 "image/png",
                 OptionalLong.of(128),
                 Optional.of("a".repeat(64)),
+                OptionalInt.of(4),
+                OptionalInt.of(3),
                 7,
                 CREATED,
                 UPDATED,
@@ -134,6 +137,8 @@ class AdminContentModelTest {
                         "image/png",
                         OptionalLong.of(-1),
                         Optional.empty(),
+                        OptionalInt.empty(),
+                        OptionalInt.empty(),
                         7,
                         CREATED,
                         UPDATED,
@@ -149,6 +154,25 @@ class AdminContentModelTest {
                         "image/png",
                         OptionalLong.empty(),
                         Optional.of("A".repeat(64)),
+                        OptionalInt.empty(),
+                        OptionalInt.empty(),
+                        7,
+                        CREATED,
+                        UPDATED,
+                        false
+                )
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MediaMetadata(
+                        "media:1",
+                        MediaReferenceType.UPLOADED_FILE,
+                        "question-media/media-1.png",
+                        "image/png",
+                        OptionalLong.of(128),
+                        Optional.of("a".repeat(64)),
+                        OptionalInt.of(4),
+                        OptionalInt.empty(),
                         7,
                         CREATED,
                         UPDATED,

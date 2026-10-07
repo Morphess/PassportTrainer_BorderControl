@@ -79,8 +79,8 @@ class AdminServicesAuthorizationTest {
                 .archiveAssessment(assessment.assessmentId());
 
         MediaMetadata media = context.adminMediaService().createMetadata(
-                MediaReferenceType.UPLOADED_FILE,
-                "admin-media/example.png",
+                MediaReferenceType.PASSPORT_CATALOGUE,
+                "catalogue/example.png",
                 "image/png",
                 OptionalLong.of(128),
                 Optional.of("a".repeat(64))
@@ -180,6 +180,8 @@ class AdminServicesAuthorizationTest {
                 () -> context.adminAssessmentService().listAssessments(),
                 () -> context.adminAssessmentService()
                         .archiveAssessment("assessment:missing"),
+                () -> context.adminMediaService()
+                        .importImage(Path.of("missing-admin-media.png")),
                 () -> context.adminMediaService().createMetadata(
                         MediaReferenceType.PASSPORT_CATALOGUE,
                         "Ukraine/passport.png",
