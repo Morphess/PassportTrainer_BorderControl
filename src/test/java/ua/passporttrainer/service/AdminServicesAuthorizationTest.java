@@ -33,8 +33,8 @@ class AdminServicesAuthorizationTest {
 
     private static final Instant NOW = Instant.parse("2026-09-29T12:00:00Z");
     private static final List<QuestionOption> OPTIONS = List.of(
-            new QuestionOption("correct", 0, "Correct", true),
-            new QuestionOption("wrong", 1, "Wrong", false)
+            new QuestionOption("correct", 0, "Correct", true, Optional.empty()),
+            new QuestionOption("wrong", 1, "Wrong", false, Optional.empty())
     );
 
     @TempDir
@@ -46,24 +46,25 @@ class AdminServicesAuthorizationTest {
         User administrator = createUser(context, "admin", UserRole.ADMIN);
         context.currentUserSession().login(AuthenticatedUser.from(administrator));
 
-        Question question = context.adminQuestionService().createDraftQuestion();
+        Question question = context.adminQuestionService().createDraftQuestion(
+                questionInput("Select the correct answer")
+        );
         assertEquals(question, context.adminQuestionService()
                 .findQuestion(question.questionId()).orElseThrow());
         assertEquals(List.of(question), context.adminQuestionService().listQuestions());
-        QuestionVersion version = context.adminQuestionService().createQuestionVersion(
-                question.questionId(),
-                1,
-                AuthoredQuestionType.THEORETICAL,
-                "Select the correct answer",
-                Optional.empty(),
-                Optional.of("One correct option"),
-                Optional.of("basic"),
-                OPTIONS
+        QuestionVersion initialVersion = context.adminQuestionService()
+                .listQuestionVersions(question.questionId()).getFirst();
+        assertEquals(initialVersion, context.adminQuestionService()
+                .findQuestionVersion(initialVersion.versionId()).orElseThrow());
+        Question activeQuestion = context.adminQuestionService()
+                .activateQuestion(question.questionId());
+        QuestionVersion secondVersion = context.adminQuestionService().createNextVersion(
+                question.questionId(), questionInput("Updated prompt")
         );
-        assertEquals(version, context.adminQuestionService()
-                .findQuestionVersion(version.versionId()).orElseThrow());
-        assertEquals(List.of(version), context.adminQuestionService()
-                .listQuestionVersions(question.questionId()));
+        assertEquals(
+                List.of(initialVersion, secondVersion),
+                context.adminQuestionService().listQuestionVersions(question.questionId())
+        );
         Question archivedQuestion = context.adminQuestionService()
                 .archiveQuestion(question.questionId());
 
@@ -92,9 +93,13 @@ class AdminServicesAuthorizationTest {
 
         assertAll(
                 () -> assertEquals(administrator.id(), question.createdBy()),
-                () -> assertEquals(administrator.id(), version.createdBy()),
+                () -> assertEquals(administrator.id(), initialVersion.createdBy()),
+                () -> assertEquals(administrator.id(), secondVersion.createdBy()),
                 () -> assertEquals(administrator.id(), assessment.createdBy()),
                 () -> assertEquals(administrator.id(), media.createdBy()),
+                () -> assertEquals(
+                        QuestionLifecycleState.ACTIVE, activeQuestion.lifecycleState()
+                ),
                 () -> assertEquals(
                         QuestionLifecycleState.ARCHIVED, archivedQuestion.lifecycleState()
                 ),
@@ -155,19 +160,14 @@ class AdminServicesAuthorizationTest {
 
     private static List<Executable> everyAdminOperation(ApplicationDatabaseContext context) {
         return List.of(
-                () -> context.adminQuestionService().createDraftQuestion(),
+                () -> context.adminQuestionService()
+                        .createDraftQuestion(questionInput("Prompt")),
                 () -> context.adminQuestionService().findQuestion("question:missing"),
                 () -> context.adminQuestionService().listQuestions(),
+                () -> context.adminQuestionService().activateQuestion("question:missing"),
                 () -> context.adminQuestionService().archiveQuestion("question:missing"),
-                () -> context.adminQuestionService().createQuestionVersion(
-                        "question:missing",
-                        1,
-                        AuthoredQuestionType.THEORETICAL,
-                        "Prompt",
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        OPTIONS
+                () -> context.adminQuestionService().createNextVersion(
+                        "question:missing", questionInput("Prompt")
                 ),
                 () -> context.adminQuestionService()
                         .findQuestionVersion("question-version:missing"),
@@ -190,6 +190,18 @@ class AdminServicesAuthorizationTest {
                 () -> context.adminMediaService().findMetadata("media:missing"),
                 () -> context.adminMediaService().listMetadata(),
                 () -> context.adminMediaService().archiveMetadata("media:missing")
+        );
+    }
+
+    private static QuestionVersionInput questionInput(String prompt) {
+        return new QuestionVersionInput(
+                AuthoredQuestionType.THEORETICAL,
+                prompt,
+                Optional.empty(),
+                Optional.of("One correct option"),
+                Optional.of("basic"),
+                OPTIONS,
+                Optional.empty()
         );
     }
 

@@ -17,6 +17,7 @@ public record QuestionVersion(
         Optional<String> instructions,
         Optional<String> explanation,
         Optional<String> difficulty,
+        Optional<String> mediaId,
         List<QuestionOption> options,
         long createdBy,
         Instant createdAt
@@ -32,6 +33,7 @@ public record QuestionVersion(
         instructions = requireOptionalText(instructions, "instructions");
         explanation = requireOptionalText(explanation, "explanation");
         difficulty = requireOptionalText(difficulty, "difficulty");
+        mediaId = requireOptionalText(mediaId, "mediaId");
         options = List.copyOf(Objects.requireNonNull(options, "options"));
         validateOptions(options);
         if (createdBy <= 0) {

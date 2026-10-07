@@ -74,15 +74,23 @@ class SQLiteAdminRepositoryTest {
         QuestionVersion second = version(
                 "version:2", question.questionId(), 2, administrator.id(),
                 List.of(
-                        new QuestionOption("second-wrong", 0, "Wrong", false),
-                        new QuestionOption("second-correct", 1, "Correct", true)
+                        new QuestionOption(
+                                "second-wrong", 0, "Wrong", false, Optional.empty()
+                        ),
+                        new QuestionOption(
+                                "second-correct", 1, "Correct", true, Optional.empty()
+                        )
                 )
         );
         QuestionVersion first = version(
                 "version:1", question.questionId(), 1, administrator.id(),
                 List.of(
-                        new QuestionOption("first-correct", 0, "Correct", true),
-                        new QuestionOption("first-wrong", 1, "Wrong", false)
+                        new QuestionOption(
+                                "first-correct", 0, "Correct", true, Optional.empty()
+                        ),
+                        new QuestionOption(
+                                "first-wrong", 1, "Wrong", false, Optional.empty()
+                        )
                 )
         );
 
@@ -119,8 +127,12 @@ class SQLiteAdminRepositoryTest {
         QuestionVersion version = version(
                 "version:rollback", question.questionId(), 1, administrator.id(),
                 List.of(
-                        new QuestionOption("correct", 0, "Correct", true),
-                        new QuestionOption("wrong", 1, "Wrong", false)
+                        new QuestionOption(
+                                "correct", 0, "Correct", true, Optional.empty()
+                        ),
+                        new QuestionOption(
+                                "wrong", 1, "Wrong", false, Optional.empty()
+                        )
                 )
         );
 
@@ -255,6 +267,7 @@ class SQLiteAdminRepositoryTest {
                 Optional.of("Choose one option"),
                 Optional.of("Only one option is correct"),
                 Optional.of("basic"),
+                Optional.empty(),
                 options,
                 administratorId,
                 NOW

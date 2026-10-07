@@ -11,12 +11,14 @@ import java.util.function.Supplier;
 
 import ua.passporttrainer.repository.AssessmentRepository;
 import ua.passporttrainer.repository.MediaRepository;
+import ua.passporttrainer.repository.QuestionBankRepository;
 import ua.passporttrainer.repository.QuestionRepository;
 import ua.passporttrainer.repository.QuestionVersionRepository;
 import ua.passporttrainer.repository.ResultRepository;
 import ua.passporttrainer.repository.UserRepository;
 import ua.passporttrainer.repository.sqlite.SQLiteAssessmentRepository;
 import ua.passporttrainer.repository.sqlite.SQLiteMediaRepository;
+import ua.passporttrainer.repository.sqlite.SQLiteQuestionBankRepository;
 import ua.passporttrainer.repository.sqlite.SQLiteQuestionRepository;
 import ua.passporttrainer.repository.sqlite.SQLiteQuestionVersionRepository;
 import ua.passporttrainer.repository.sqlite.SQLiteResultRepository;
@@ -32,6 +34,7 @@ import ua.passporttrainer.service.AuthenticationService;
 import ua.passporttrainer.service.AuthorizationService;
 import ua.passporttrainer.service.CurrentUserResultsService;
 import ua.passporttrainer.service.ExamResultService;
+import ua.passporttrainer.service.QuestionValidationService;
 import ua.passporttrainer.service.StatisticsService;
 import ua.passporttrainer.service.UserAccountService;
 
@@ -42,6 +45,7 @@ public final class ApplicationDatabaseContext {
     private final UserRepository userRepository;
     private final QuestionRepository questionRepository;
     private final QuestionVersionRepository questionVersionRepository;
+    private final QuestionBankRepository questionBankRepository;
     private final MediaRepository mediaRepository;
     private final AssessmentRepository assessmentRepository;
     private final ExamResultService examResultService;
@@ -52,6 +56,7 @@ public final class ApplicationDatabaseContext {
     private final AccountSessionService accountSessionService;
     private final AuthorizationService authorizationService;
     private final CurrentUserResultsService currentUserResultsService;
+    private final QuestionValidationService questionValidationService;
     private final AdminQuestionService adminQuestionService;
     private final AdminAssessmentService adminAssessmentService;
     private final AdminMediaService adminMediaService;
@@ -61,6 +66,7 @@ public final class ApplicationDatabaseContext {
             UserRepository userRepository,
             QuestionRepository questionRepository,
             QuestionVersionRepository questionVersionRepository,
+            QuestionBankRepository questionBankRepository,
             MediaRepository mediaRepository,
             AssessmentRepository assessmentRepository,
             PasswordHasher passwordHasher,
@@ -76,6 +82,9 @@ public final class ApplicationDatabaseContext {
         );
         this.questionVersionRepository = Objects.requireNonNull(
                 questionVersionRepository, "questionVersionRepository"
+        );
+        this.questionBankRepository = Objects.requireNonNull(
+                questionBankRepository, "questionBankRepository"
         );
         this.mediaRepository = Objects.requireNonNull(mediaRepository, "mediaRepository");
         this.assessmentRepository = Objects.requireNonNull(
@@ -96,8 +105,10 @@ public final class ApplicationDatabaseContext {
         currentUserResultsService = new CurrentUserResultsService(
                 currentUserSession, authorizationService, statisticsService
         );
+        questionValidationService = new QuestionValidationService();
         adminQuestionService = new AdminQuestionService(
                 authorizationService, questionRepository, questionVersionRepository,
+                questionBankRepository, mediaRepository, questionValidationService,
                 clock, idSupplier
         );
         adminAssessmentService = new AdminAssessmentService(
@@ -121,6 +132,7 @@ public final class ApplicationDatabaseContext {
                 new SQLiteUserRepository(connectionProvider),
                 new SQLiteQuestionRepository(connectionProvider),
                 new SQLiteQuestionVersionRepository(connectionProvider),
+                new SQLiteQuestionBankRepository(connectionProvider),
                 new SQLiteMediaRepository(connectionProvider),
                 new SQLiteAssessmentRepository(connectionProvider),
                 new Argon2PasswordHasher(),
@@ -143,6 +155,10 @@ public final class ApplicationDatabaseContext {
 
     public QuestionVersionRepository questionVersionRepository() {
         return questionVersionRepository;
+    }
+
+    public QuestionBankRepository questionBankRepository() {
+        return questionBankRepository;
     }
 
     public MediaRepository mediaRepository() {
@@ -183,6 +199,10 @@ public final class ApplicationDatabaseContext {
 
     public CurrentUserResultsService currentUserResultsService() {
         return currentUserResultsService;
+    }
+
+    public QuestionValidationService questionValidationService() {
+        return questionValidationService;
     }
 
     public AdminQuestionService adminQuestionService() {

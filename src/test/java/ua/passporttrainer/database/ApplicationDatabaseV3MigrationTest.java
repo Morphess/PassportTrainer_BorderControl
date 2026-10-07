@@ -73,7 +73,7 @@ class ApplicationDatabaseV3MigrationTest {
         try (Connection connection = provider.getConnection();
              Statement statement = connection.createStatement()) {
             assertEquals(
-                    3,
+                    ApplicationDatabaseMigrationRunner.CURRENT_VERSION,
                     scalarInt(statement, "SELECT COUNT(*) FROM application_schema_migrations")
             );
             assertEquals(
@@ -147,22 +147,27 @@ class ApplicationDatabaseV3MigrationTest {
                     + "created_by, created_at) VALUES ("
                     + "'version:1', 'question:1', 1, 'THEORETICAL', 'Prompt', 7, "
                     + "'2026-09-29T10:00:00Z')");
-            statement.executeUpdate("INSERT INTO question_options VALUES ("
+            statement.executeUpdate("INSERT INTO question_options ("
+                    + "option_id, version_id, display_order, option_text, correct) VALUES ("
                     + "'option:1', 'version:1', 0, 'Correct', 1)");
-            statement.executeUpdate("INSERT INTO question_options VALUES ("
+            statement.executeUpdate("INSERT INTO question_options ("
+                    + "option_id, version_id, display_order, option_text, correct) VALUES ("
                     + "'option:2', 'version:1', 1, 'Wrong', 0)");
             statement.executeUpdate("INSERT INTO question_versions ("
                     + "version_id, question_id, version_number, question_type, prompt, "
                     + "created_by, created_at) VALUES ("
                     + "'version:2', 'question:1', 2, 'THEORETICAL', 'Updated prompt', 7, "
                     + "'2026-09-29T10:01:00Z')");
-            statement.executeUpdate("INSERT INTO question_options VALUES ("
+            statement.executeUpdate("INSERT INTO question_options ("
+                    + "option_id, version_id, display_order, option_text, correct) VALUES ("
                     + "'option:1', 'version:2', 0, 'Correct', 1)");
-            statement.executeUpdate("INSERT INTO question_options VALUES ("
+            statement.executeUpdate("INSERT INTO question_options ("
+                    + "option_id, version_id, display_order, option_text, correct) VALUES ("
                     + "'option:2', 'version:2', 1, 'Wrong', 0)");
             assertThrows(
                     SQLException.class,
-                    () -> statement.executeUpdate("INSERT INTO question_options VALUES ("
+                    () -> statement.executeUpdate("INSERT INTO question_options ("
+                            + "option_id, version_id, display_order, option_text, correct) VALUES ("
                             + "'option:3', 'version:1', 2, 'Also correct', 1)")
             );
         }

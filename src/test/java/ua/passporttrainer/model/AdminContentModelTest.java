@@ -39,6 +39,25 @@ class AdminContentModelTest {
     }
 
     @Test
+    void questionOptionSupportsTextOnlyAndOptionalMedia() {
+        QuestionOption textOnly = new QuestionOption(
+                "option:text", 0, "Text", true, Optional.empty()
+        );
+        QuestionOption withMedia = new QuestionOption(
+                "option:image", 1, "Image", false, Optional.of("media:1")
+        );
+
+        assertEquals(Optional.empty(), textOnly.mediaId());
+        assertEquals(Optional.of("media:1"), withMedia.mediaId());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new QuestionOption(
+                        "option:invalid", 2, "Invalid", false, Optional.of(" ")
+                )
+        );
+    }
+
+    @Test
     void questionVersionDefensivelyPreservesImmutableOrderedOptions() {
         List<QuestionOption> source = new ArrayList<>(validOptions());
         QuestionVersion version = version(source);
@@ -48,26 +67,28 @@ class AdminContentModelTest {
         assertEquals("option:correct", version.options().getFirst().optionId());
         assertThrows(
                 UnsupportedOperationException.class,
-                () -> version.options().add(new QuestionOption("option:3", 2, "Third", false))
+                () -> version.options().add(new QuestionOption(
+                        "option:3", 2, "Third", false, Optional.empty()
+                ))
         );
     }
 
     @Test
     void questionVersionRejectsAmbiguousOrInvalidContent() {
         assertThrows(IllegalArgumentException.class, () -> version(List.of(
-                new QuestionOption("option:1", 0, "Only", true)
+                new QuestionOption("option:1", 0, "Only", true, Optional.empty())
         )));
         assertThrows(IllegalArgumentException.class, () -> version(List.of(
-                new QuestionOption("option:1", 0, "First", true),
-                new QuestionOption("option:2", 1, "Second", true)
+                new QuestionOption("option:1", 0, "First", true, Optional.empty()),
+                new QuestionOption("option:2", 1, "Second", true, Optional.empty())
         )));
         assertThrows(IllegalArgumentException.class, () -> version(List.of(
-                new QuestionOption("option:1", 0, "First", true),
-                new QuestionOption("option:1", 1, "Second", false)
+                new QuestionOption("option:1", 0, "First", true, Optional.empty()),
+                new QuestionOption("option:1", 1, "Second", false, Optional.empty())
         )));
         assertThrows(IllegalArgumentException.class, () -> version(List.of(
-                new QuestionOption("option:1", 1, "First", true),
-                new QuestionOption("option:2", 2, "Second", false)
+                new QuestionOption("option:1", 1, "First", true, Optional.empty()),
+                new QuestionOption("option:2", 2, "Second", false, Optional.empty())
         )));
         assertThrows(
                 IllegalArgumentException.class,
@@ -78,6 +99,7 @@ class AdminContentModelTest {
                         AuthoredQuestionType.THEORETICAL,
                         "Prompt",
                         Optional.of(" "),
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
                         validOptions(),
@@ -184,6 +206,7 @@ class AdminContentModelTest {
                 Optional.empty(),
                 Optional.of("Explanation"),
                 Optional.of("BASIC"),
+                Optional.empty(),
                 options,
                 7,
                 CREATED
@@ -192,8 +215,12 @@ class AdminContentModelTest {
 
     private static List<QuestionOption> validOptions() {
         return List.of(
-                new QuestionOption("option:correct", 0, "Passport", true),
-                new QuestionOption("option:wrong", 1, "Receipt", false)
+                new QuestionOption(
+                        "option:correct", 0, "Passport", true, Optional.empty()
+                ),
+                new QuestionOption(
+                        "option:wrong", 1, "Receipt", false, Optional.empty()
+                )
         );
     }
 }

@@ -4,7 +4,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -22,17 +21,10 @@ import ua.passporttrainer.repository.RepositoryAccessException;
 /** Atomically appends and reconstructs immutable authored question versions. */
 public final class SQLiteQuestionVersionRepository implements QuestionVersionRepository {
 
-    private static final String INSERT_VERSION = "INSERT INTO question_versions ("
-            + "version_id, question_id, version_number, question_type, prompt, instructions, "
-            + "explanation, difficulty, created_by, created_at"
-            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-    private static final String INSERT_OPTION = "INSERT INTO question_options ("
-            + "option_id, version_id, display_order, option_text, correct"
-            + ") VALUES (?, ?, ?, ?, ?)";
     private static final String SELECT_COLUMNS = "v.version_id, v.question_id, "
             + "v.version_number, v.question_type, v.prompt, v.instructions, v.explanation, "
-            + "v.difficulty, v.created_by, v.created_at, o.option_id, o.display_order, "
-            + "o.option_text, o.correct";
+            + "v.difficulty, v.media_id, v.created_by, v.created_at, o.option_id, "
+            + "o.display_order, o.option_text, o.correct, o.media_id AS option_media_id";
     private static final String SELECT_BY_ID = "SELECT " + SELECT_COLUMNS
             + " FROM question_versions v LEFT JOIN question_options o "
             + "ON o.version_id = v.version_id WHERE v.version_id = ? "
@@ -57,8 +49,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
             }
             connection.setAutoCommit(false);
             try {
-                insertVersion(connection, version);
-                insertOptions(connection, version);
+                SQLiteQuestionVersionWriter.insert(connection, version);
                 connection.commit();
                 return version;
             } catch (SQLException | RuntimeException exception) {
@@ -105,44 +96,6 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
         }
     }
 
-    private static void insertVersion(Connection connection, QuestionVersion version)
-            throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(INSERT_VERSION)) {
-            statement.setString(1, version.versionId());
-            statement.setString(2, version.questionId());
-            statement.setInt(3, version.versionNumber());
-            statement.setString(4, version.questionType().name());
-            statement.setString(5, version.prompt());
-            setOptionalText(statement, 6, version.instructions());
-            setOptionalText(statement, 7, version.explanation());
-            setOptionalText(statement, 8, version.difficulty());
-            statement.setLong(9, version.createdBy());
-            statement.setString(10, version.createdAt().toString());
-            if (statement.executeUpdate() != 1) {
-                throw new SQLException("Question version insert affected an unexpected row count");
-            }
-        }
-    }
-
-    private static void insertOptions(Connection connection, QuestionVersion version)
-            throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(INSERT_OPTION)) {
-            for (QuestionOption option : version.options()) {
-                statement.setString(1, option.optionId());
-                statement.setString(2, version.versionId());
-                statement.setInt(3, option.displayOrder());
-                statement.setString(4, option.text());
-                statement.setInt(5, option.correct() ? 1 : 0);
-                statement.addBatch();
-            }
-            for (int result : statement.executeBatch()) {
-                if (result == 0 || result == Statement.EXECUTE_FAILED) {
-                    throw new SQLException("Question option insert failed");
-                }
-            }
-        }
-    }
-
     private static List<QuestionVersion> mapVersions(ResultSet resultSet) throws SQLException {
         try {
             List<QuestionVersion> versions = new ArrayList<>();
@@ -161,7 +114,8 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
                             optionId,
                             resultSet.getInt("display_order"),
                             resultSet.getString("option_text"),
-                            resultSet.getInt("correct") == 1
+                            resultSet.getInt("correct") == 1,
+                            Optional.ofNullable(resultSet.getString("option_media_id"))
                     ));
                 }
             }
@@ -171,18 +125,6 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
             return List.copyOf(versions);
         } catch (IllegalArgumentException | DateTimeParseException exception) {
             throw new SQLException("Invalid persisted authored question version", exception);
-        }
-    }
-
-    private static void setOptionalText(
-            PreparedStatement statement,
-            int index,
-            Optional<String> value
-    ) throws SQLException {
-        if (value.isPresent()) {
-            statement.setString(index, value.get());
-        } else {
-            statement.setNull(index, java.sql.Types.VARCHAR);
         }
     }
 
@@ -211,6 +153,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
         private final Optional<String> instructions;
         private final Optional<String> explanation;
         private final Optional<String> difficulty;
+        private final Optional<String> mediaId;
         private final long createdBy;
         private final String createdAt;
         private final List<QuestionOption> options = new ArrayList<>();
@@ -224,6 +167,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
                 Optional<String> instructions,
                 Optional<String> explanation,
                 Optional<String> difficulty,
+                Optional<String> mediaId,
                 long createdBy,
                 String createdAt
         ) {
@@ -235,6 +179,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
             this.instructions = instructions;
             this.explanation = explanation;
             this.difficulty = difficulty;
+            this.mediaId = mediaId;
             this.createdBy = createdBy;
             this.createdAt = createdAt;
         }
@@ -249,6 +194,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
                     Optional.ofNullable(resultSet.getString("instructions")),
                     Optional.ofNullable(resultSet.getString("explanation")),
                     Optional.ofNullable(resultSet.getString("difficulty")),
+                    Optional.ofNullable(resultSet.getString("media_id")),
                     resultSet.getLong("created_by"),
                     resultSet.getString("created_at")
             );
@@ -264,6 +210,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
                     instructions,
                     explanation,
                     difficulty,
+                    mediaId,
                     options,
                     createdBy,
                     Instant.parse(createdAt)

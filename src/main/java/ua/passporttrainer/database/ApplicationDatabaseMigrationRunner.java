@@ -19,7 +19,7 @@ import java.util.TreeMap;
 /** Applies the writable application database's ordered, checksummed migrations. */
 public final class ApplicationDatabaseMigrationRunner {
 
-    public static final int CURRENT_VERSION = 3;
+    public static final int CURRENT_VERSION = 5;
 
     private static final String MIGRATION_TABLE = "application_schema_migrations";
     private static final List<Migration> MIGRATIONS = List.of(
@@ -37,6 +37,16 @@ public final class ApplicationDatabaseMigrationRunner {
                     3,
                     "create_admin_content_foundation",
                     "/db/application-migration/V003__create_admin_content_foundation.sql"
+            ),
+            new Migration(
+                    4,
+                    "link_question_versions_to_media",
+                    "/db/application-migration/V004__link_question_versions_to_media.sql"
+            ),
+            new Migration(
+                    5,
+                    "link_question_options_to_media",
+                    "/db/application-migration/V005__link_question_options_to_media.sql"
             )
     );
 
