@@ -10,6 +10,8 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.function.Supplier;
 
+import ua.passporttrainer.media.ManagedMediaResolver;
+import ua.passporttrainer.media.ManagedMediaResolver.ChecksumPolicy;
 import ua.passporttrainer.media.ManagedMediaStorage;
 import ua.passporttrainer.media.ManagedMediaStorage.StagedImage;
 import ua.passporttrainer.model.MediaMetadata;
@@ -23,6 +25,7 @@ public final class AdminMediaService {
     private final AuthorizationService authorizationService;
     private final MediaRepository mediaRepository;
     private final ManagedMediaStorage mediaStorage;
+    private final ManagedMediaResolver mediaResolver;
     private final Clock clock;
     private final Supplier<String> idSupplier;
 
@@ -30,6 +33,7 @@ public final class AdminMediaService {
             AuthorizationService authorizationService,
             MediaRepository mediaRepository,
             ManagedMediaStorage mediaStorage,
+            ManagedMediaResolver mediaResolver,
             Clock clock,
             Supplier<String> idSupplier
     ) {
@@ -38,6 +42,7 @@ public final class AdminMediaService {
         );
         this.mediaRepository = Objects.requireNonNull(mediaRepository, "mediaRepository");
         this.mediaStorage = Objects.requireNonNull(mediaStorage, "mediaStorage");
+        this.mediaResolver = Objects.requireNonNull(mediaResolver, "mediaResolver");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.idSupplier = Objects.requireNonNull(idSupplier, "idSupplier");
     }
@@ -124,6 +129,18 @@ public final class AdminMediaService {
     public List<MediaMetadata> listMetadata() {
         authorizationService.requireAdmin();
         return mediaRepository.findAll();
+    }
+
+    /**
+     * Resolves an existing managed image for normal presentation without rehashing immutable
+     * storage on every render.
+     */
+    public Path resolveImage(String mediaId) {
+        authorizationService.requireAdmin();
+        MediaMetadata media = mediaRepository.findById(mediaId).orElseThrow(() ->
+                new IllegalArgumentException("Unknown media metadata ID: " + mediaId)
+        );
+        return mediaResolver.resolve(media, ChecksumPolicy.TRUST_IMMUTABLE_STORAGE);
     }
 
     public MediaMetadata archiveMetadata(String mediaId) {

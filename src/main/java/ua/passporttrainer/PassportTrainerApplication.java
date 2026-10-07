@@ -3,6 +3,7 @@ package ua.passporttrainer;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicLong;
@@ -10,7 +11,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import javafx.application.Application;
 import javafx.stage.Stage;
 import ua.passporttrainer.catalogue.CatalogueApplicationContext;
+import ua.passporttrainer.controller.AdminQuestionBankUiDependencies;
 import ua.passporttrainer.controller.ApplicationControllerFactory;
+import ua.passporttrainer.controller.JavaFxMediaSourceChooser;
+import ua.passporttrainer.controller.JavaFxQuestionArchiveConfirmation;
 import ua.passporttrainer.controller.JavaFxSessionAbandonmentConfirmation;
 import ua.passporttrainer.database.ApplicationDatabaseContext;
 import ua.passporttrainer.image.FileSystemPassportImageLocator;
@@ -60,6 +64,12 @@ public final class PassportTrainerApplication extends Application {
                     applicationDatabaseContext.examResultService(),
                     applicationDatabaseContext.accountSessionService(),
                     applicationDatabaseContext.currentUserResultsService(),
+                    Optional.of(new AdminQuestionBankUiDependencies(
+                            applicationDatabaseContext.adminQuestionService(),
+                            applicationDatabaseContext.adminMediaService(),
+                            new JavaFxMediaSourceChooser(messages),
+                            new JavaFxQuestionArchiveConfirmation(messages)
+                    )),
                     imageLocator,
                     new JavaFxSessionAbandonmentConfirmation(messages),
                     messages

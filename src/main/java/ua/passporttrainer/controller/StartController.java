@@ -19,6 +19,7 @@ public final class StartController {
     private final NavigationService navigationService;
     private final boolean catalogueAvailable;
     private final boolean mapAvailable;
+    private final boolean questionBankAvailable;
     private final ResourceBundle resources;
     private final Optional<AccountSessionService> accountSessionService;
 
@@ -42,6 +43,8 @@ public final class StartController {
     @FXML
     private Button resultsButton;
     @FXML
+    private Button questionBankButton;
+    @FXML
     private Button logoutButton;
     @FXML
     private Button switchUserButton;
@@ -51,12 +54,14 @@ public final class StartController {
             NavigationService navigationService,
             boolean catalogueAvailable,
             boolean mapAvailable,
+            boolean questionBankAvailable,
             ResourceBundle resources,
             Optional<AccountSessionService> accountSessionService
     ) {
         this.navigationService = Objects.requireNonNull(navigationService, "navigationService");
         this.catalogueAvailable = catalogueAvailable;
         this.mapAvailable = mapAvailable;
+        this.questionBankAvailable = questionBankAvailable;
         this.resources = Objects.requireNonNull(resources, "resources");
         this.accountSessionService = Objects.requireNonNull(
                 accountSessionService, "accountSessionService"
@@ -71,12 +76,15 @@ public final class StartController {
         Objects.requireNonNull(catalogueButton, "catalogueButton was not injected");
         Objects.requireNonNull(modeSelectionButton, "modeSelectionButton was not injected");
         Objects.requireNonNull(resultsButton, "resultsButton was not injected");
+        Objects.requireNonNull(questionBankButton, "questionBankButton was not injected");
         Objects.requireNonNull(mapButton, "mapButton was not injected");
         Objects.requireNonNull(currentUserLabel, "currentUserLabel was not injected");
         Objects.requireNonNull(logoutButton, "logoutButton was not injected");
         Objects.requireNonNull(switchUserButton, "switchUserButton was not injected");
         modeSelectionButton.setDisable(!catalogueAvailable);
         resultsButton.setDisable(accountSessionService.isEmpty());
+        questionBankButton.setVisible(questionBankAvailable);
+        questionBankButton.setManaged(questionBankAvailable);
         catalogueButton.setDisable(!catalogueAvailable);
         mapButton.setDisable(!mapAvailable);
         statusLabel.setText(resources.getString(
@@ -134,6 +142,13 @@ public final class StartController {
     private void openResults() {
         if (accountSessionService.isPresent()) {
             navigationService.show(View.MY_RESULTS);
+        }
+    }
+
+    @FXML
+    private void openQuestionBank() {
+        if (questionBankAvailable) {
+            navigationService.show(View.QUESTION_BANK);
         }
     }
 

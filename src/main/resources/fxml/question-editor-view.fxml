@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane fx:id="editorRoot"
+            xmlns="http://javafx.com/javafx/25"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="ua.passporttrainer.controller.QuestionEditorController"
+            styleClass="screen-root">
+    <padding>
+        <Insets top="24.0" right="28.0" bottom="24.0" left="28.0" />
+    </padding>
+    <top>
+        <VBox alignment="CENTER" spacing="8.0">
+            <Label fx:id="editorTitleLabel" styleClass="screen-title" />
+            <HBox alignment="CENTER" spacing="16.0">
+                <Label text="%questionBank.editor.lifecycle" styleClass="support-label" />
+                <Label fx:id="lifecycleLabel" styleClass="question-bank-state" />
+                <Label text="%questionBank.editor.version" styleClass="support-label" />
+                <Label fx:id="versionLabel" styleClass="question-bank-state" />
+            </HBox>
+            <Label fx:id="statusLabel" maxWidth="950.0" textAlignment="CENTER"
+                   wrapText="true" />
+        </VBox>
+    </top>
+    <center>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="question-editor-scroll">
+            <content>
+                <VBox maxWidth="950.0" spacing="14.0" styleClass="question-editor-content">
+                    <VBox spacing="8.0" styleClass="content-panel">
+                        <Label styleClass="section-title" text="%questionBank.editor.content" />
+                        <Label styleClass="support-label" text="%questionBank.editor.type" />
+                        <ComboBox fx:id="questionTypeComboBox" maxWidth="420.0" />
+                        <Label styleClass="support-label" text="%questionBank.editor.prompt" />
+                        <TextArea fx:id="promptField" prefRowCount="3" wrapText="true" />
+                        <Label styleClass="support-label" text="%questionBank.editor.instructions" />
+                        <TextArea fx:id="instructionsField" prefRowCount="2" wrapText="true" />
+                        <Label styleClass="support-label" text="%questionBank.editor.explanation" />
+                        <TextArea fx:id="explanationField" prefRowCount="2" wrapText="true" />
+                        <Label styleClass="support-label" text="%questionBank.editor.difficulty" />
+                        <TextField fx:id="difficultyField" maxWidth="420.0" />
+                    </VBox>
+                    <VBox spacing="8.0" styleClass="content-panel">
+                        <Label styleClass="section-title" text="%questionBank.editor.questionMedia" />
+                        <HBox spacing="10.0">
+                            <Button fx:id="questionMediaImportButton" onAction="#importQuestionMedia"
+                                    text="%questionBank.media.select" />
+                            <Button fx:id="questionMediaRemoveButton" onAction="#removeQuestionMedia"
+                                    text="%questionBank.media.removeLink" />
+                        </HBox>
+                        <ImageView fx:id="questionMediaPreview"
+                                   accessibleText="%questionBank.media.questionPreview" />
+                        <Label fx:id="questionMediaStatusLabel" styleClass="support-label" />
+                    </VBox>
+                    <VBox spacing="10.0">
+                        <HBox alignment="CENTER_LEFT" spacing="12.0">
+                            <Label styleClass="section-title" text="%questionBank.editor.options" />
+                            <Button fx:id="addOptionButton" onAction="#addOption"
+                                    text="%questionBank.editor.addOption" />
+                        </HBox>
+                        <VBox fx:id="optionsBox" spacing="12.0" />
+                    </VBox>
+                </VBox>
+            </content>
+        </ScrollPane>
+    </center>
+    <bottom>
+        <HBox alignment="CENTER" spacing="12.0">
+            <Button fx:id="saveButton" onAction="#saveQuestion"
+                    styleClass="primary-button" text="%questionBank.save" />
+            <Button fx:id="editorBackButton" onAction="#goBack" text="%common.back" />
+        </HBox>
+    </bottom>
+</BorderPane>

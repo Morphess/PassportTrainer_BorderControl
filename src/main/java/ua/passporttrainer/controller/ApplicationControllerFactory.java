@@ -6,9 +6,10 @@ import ua.passporttrainer.map.MapDataException;
 import ua.passporttrainer.map.WorldMapDefinition;
 import ua.passporttrainer.map.WorldMapResourceLoader;
 import ua.passporttrainer.map.WorldMapValidator;
+import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.navigation.NavigationControllerFactory;
 import ua.passporttrainer.navigation.NavigationService;
-import ua.passporttrainer.model.QuizMode;
+import ua.passporttrainer.presentation.QuestionBankPresentationMapper;
 import ua.passporttrainer.presentation.QuestionPresentationMapper;
 import ua.passporttrainer.presentation.QuizGenerationFailureFormatter;
 import ua.passporttrainer.presentation.UserResultsPresentationMapper;
@@ -31,6 +32,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     private final ExamResultService examResultService;
     private final AccountSessionService accountSessionService;
     private final CurrentUserResultsService currentUserResultsService;
+    private final Optional<AdminQuestionBankUiDependencies> adminUiDependencies;
     private final Throwable catalogueFailure;
     private final WorldMapDefinition mapDefinition;
     private final ResourceBundle regionLabels;
@@ -51,6 +53,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             ExamResultService examResultService,
             AccountSessionService accountSessionService,
             CurrentUserResultsService currentUserResultsService,
+            Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
             Throwable catalogueFailure,
             WorldMapDefinition mapDefinition,
             ResourceBundle regionLabels,
@@ -64,6 +67,9 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         this.accountSessionService = accountSessionService;
         this.examResultService = examResultService;
         this.currentUserResultsService = currentUserResultsService;
+        this.adminUiDependencies = Objects.requireNonNull(
+                adminUiDependencies, "adminUiDependencies"
+        );
         this.catalogueFailure = catalogueFailure;
         this.mapDefinition = mapDefinition;
         this.regionLabels = regionLabels;
@@ -89,6 +95,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             ExamResultService examResultService,
             AccountSessionService accountSessionService,
             CurrentUserResultsService currentUserResultsService,
+            Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
             PassportImageLocator imageLocator,
             SessionAbandonmentConfirmation abandonmentConfirmation,
             ResourceBundle resources
@@ -98,6 +105,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         Objects.requireNonNull(examResultService, "examResultService");
         Objects.requireNonNull(accountSessionService, "accountSessionService");
         Objects.requireNonNull(currentUserResultsService, "currentUserResultsService");
+        Objects.requireNonNull(adminUiDependencies, "adminUiDependencies");
         Objects.requireNonNull(abandonmentConfirmation, "abandonmentConfirmation");
         WorldMapDefinition mapDefinition = null;
         ResourceBundle regionLabels = null;
@@ -117,8 +125,8 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         }
         return new ApplicationControllerFactory(
                 catalogueContext, sessionCoordinator, examResultService, accountSessionService,
-                currentUserResultsService, null, mapDefinition, regionLabels, mapFailure,
-                imageLocator, abandonmentConfirmation, resources
+                currentUserResultsService, adminUiDependencies, null, mapDefinition, regionLabels,
+                mapFailure, imageLocator, abandonmentConfirmation, resources
         );
     }
 
@@ -129,7 +137,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     ) {
         Throwable failure = Objects.requireNonNull(catalogueFailure, "catalogueFailure");
         return new ApplicationControllerFactory(
-                null, null, null, null, null, failure, null, null, failure,
+                null, null, null, null, null, Optional.empty(), failure, null, null, failure,
                 imageLocator, null, resources
         );
     }
@@ -143,6 +151,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     navigationService,
                     catalogueContext != null,
                     mapDefinition != null && mapFailure == null,
+                    adminAccessAvailable(),
                     resources,
                     Optional.ofNullable(accountSessionService)
             );
@@ -165,6 +174,26 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     navigationService,
                     requireCurrentUserResultsService(),
                     userResultsPresentationMapper,
+                    resources
+            );
+        }
+        if (controllerType == QuestionBankController.class) {
+            AdminQuestionBankUiDependencies dependencies = requireAdminUiDependencies();
+            return new QuestionBankController(
+                    navigationService,
+                    dependencies.questionService(),
+                    dependencies.archiveConfirmation(),
+                    new QuestionBankPresentationMapper(resources),
+                    resources
+            );
+        }
+        if (controllerType == QuestionEditorController.class) {
+            AdminQuestionBankUiDependencies dependencies = requireAdminUiDependencies();
+            return new QuestionEditorController(
+                    navigationService,
+                    dependencies.questionService(),
+                    dependencies.mediaService(),
+                    dependencies.mediaSourceChooser(),
                     resources
             );
         }
@@ -269,6 +298,26 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             throw new IllegalStateException("Result services are unavailable", catalogueFailure);
         }
         return currentUserResultsService;
+    }
+
+    private boolean adminAccessAvailable() {
+        if (adminUiDependencies.isEmpty()) {
+            return false;
+        }
+        try {
+            adminUiDependencies.orElseThrow().questionService().requireAdminAccess();
+            return true;
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
+    private AdminQuestionBankUiDependencies requireAdminUiDependencies() {
+        AdminQuestionBankUiDependencies dependencies = adminUiDependencies.orElseThrow(() ->
+                new IllegalStateException("Question Bank Admin UI is unavailable")
+        );
+        dependencies.questionService().requireAdminAccess();
+        return dependencies;
     }
 
     private void requireMap() {

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/25"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="ua.passporttrainer.controller.QuestionBankController"
+            styleClass="screen-root">
+    <padding>
+        <Insets top="28.0" right="28.0" bottom="28.0" left="28.0" />
+    </padding>
+    <top>
+        <VBox alignment="CENTER" spacing="8.0">
+            <Label styleClass="screen-title" text="%questionBank.title" />
+            <Label styleClass="support-label" text="%questionBank.description" wrapText="true" />
+        </VBox>
+    </top>
+    <center>
+        <VBox maxWidth="1050.0" spacing="14.0" styleClass="question-bank-content">
+            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                <Label styleClass="support-label" text="%questionBank.filter.label" />
+                <ComboBox fx:id="lifecycleFilter" prefWidth="220.0" />
+            </HBox>
+            <Label fx:id="statusLabel" maxWidth="1050.0" textAlignment="CENTER"
+                   wrapText="true" />
+            <TableView fx:id="questionsTable" prefHeight="470.0" VBox.vgrow="ALWAYS">
+                <columns>
+                    <TableColumn fx:id="lifecycleColumn" minWidth="110.0"
+                                 text="%questionBank.column.lifecycle" />
+                    <TableColumn fx:id="promptColumn" minWidth="300.0"
+                                 text="%questionBank.column.prompt" />
+                    <TableColumn fx:id="typeColumn" minWidth="150.0"
+                                 text="%questionBank.column.type" />
+                    <TableColumn fx:id="versionColumn" minWidth="120.0"
+                                 text="%questionBank.column.version" />
+                    <TableColumn fx:id="updatedColumn" minWidth="150.0"
+                                 text="%questionBank.column.updated" />
+                </columns>
+            </TableView>
+        </VBox>
+    </center>
+    <bottom>
+        <HBox alignment="CENTER" spacing="10.0">
+            <Button fx:id="createQuestionButton" onAction="#createQuestion"
+                    styleClass="primary-button" text="%questionBank.create" />
+            <Button fx:id="editButton" onAction="#editSelected"
+                    text="%questionBank.edit" />
+            <Button fx:id="activateButton" onAction="#activateSelected"
+                    text="%questionBank.activate" />
+            <Button fx:id="archiveButton" onAction="#archiveSelected"
+                    text="%questionBank.archive" />
+            <Button fx:id="backButton" onAction="#goBack" text="%common.back" />
+        </HBox>
+    </bottom>
+</BorderPane>

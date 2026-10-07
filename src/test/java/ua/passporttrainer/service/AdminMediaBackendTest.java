@@ -73,6 +73,7 @@ class AdminMediaBackendTest {
                 reloaded,
                 ChecksumPolicy.VERIFY_SHA256
         );
+        Path serviceResolved = context.adminMediaService().resolveImage(imported.mediaId());
 
         assertAll(
                 () -> assertEquals(imported, reloaded),
@@ -91,6 +92,7 @@ class AdminMediaBackendTest {
                 () -> assertNotEquals(source.toAbsolutePath().toString(), imported.reference()),
                 () -> assertTrue(resolved.startsWith(mediaRoot.toRealPath())),
                 () -> assertEquals(-1L, Files.mismatch(source, resolved)),
+                () -> assertEquals(resolved, serviceResolved),
                 () -> assertEquals(1L, managedFileCount(mediaRoot))
         );
     }

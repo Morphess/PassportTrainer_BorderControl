@@ -22,6 +22,8 @@
         <Button fx:id="modeSelectionButton" onAction="#openModeSelection"
                 text="%start.openModes" />
         <Button fx:id="resultsButton" onAction="#openResults" text="%results.open" />
+        <Button fx:id="questionBankButton" onAction="#openQuestionBank"
+                styleClass="primary-button" text="%questionBank.open" />
         <Button fx:id="mapButton" defaultButton="true" onAction="#openWorldMap"
                 styleClass="primary-button" text="%start.openWorldMap" />
         <Button fx:id="catalogueButton" onAction="#openCatalogue"

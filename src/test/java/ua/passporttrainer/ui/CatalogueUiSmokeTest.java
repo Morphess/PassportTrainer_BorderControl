@@ -1,9 +1,40 @@
 package ua.passporttrainer.ui;
 
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.text.MessageFormat;
+import java.text.Normalizer;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.ResourceBundle;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.imageio.ImageIO;
+
+import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
-import javafx.application.Platform;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -11,9 +42,11 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
-import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -31,76 +64,66 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ua.passporttrainer.CatalogueTestSupport;
 import ua.passporttrainer.catalogue.CatalogueApplicationContext;
-import ua.passporttrainer.database.ApplicationDatabaseContext;
+import ua.passporttrainer.controller.AdminQuestionBankUiDependencies;
 import ua.passporttrainer.controller.ApplicationControllerFactory;
 import ua.passporttrainer.controller.LearningBrowserController;
+import ua.passporttrainer.controller.MediaSourceChooser;
 import ua.passporttrainer.controller.PassportDetailsController;
 import ua.passporttrainer.controller.PassportListController;
+import ua.passporttrainer.controller.QuestionArchiveConfirmation;
+import ua.passporttrainer.controller.QuestionBankController;
+import ua.passporttrainer.controller.QuestionEditorController;
 import ua.passporttrainer.controller.SessionAbandonmentConfirmation;
+import ua.passporttrainer.database.ApplicationDatabaseContext;
+import ua.passporttrainer.database.SQLiteConnectionProvider;
 import ua.passporttrainer.image.FileSystemPassportImageLocator;
 import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.map.WorldMapPane;
+import ua.passporttrainer.model.AuthoredQuestionType;
 import ua.passporttrainer.model.Country;
 import ua.passporttrainer.model.ExamResult;
-import ua.passporttrainer.model.PassportDocument;
 import ua.passporttrainer.model.NewUser;
+import ua.passporttrainer.model.PassportDocument;
 import ua.passporttrainer.model.PassportImage;
+import ua.passporttrainer.model.Question;
+import ua.passporttrainer.model.QuestionLifecycleState;
+import ua.passporttrainer.model.QuestionOption;
+import ua.passporttrainer.model.QuestionVersion;
 import ua.passporttrainer.model.QuizCandidate;
 import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.model.QuizQuestionType;
 import ua.passporttrainer.model.QuizSessionLifecycle;
 import ua.passporttrainer.model.User;
 import ua.passporttrainer.model.UserRole;
-import ua.passporttrainer.presentation.LearningEntityPresentation;
-import ua.passporttrainer.presentation.ResultHistoryItemPresentation;
-import ua.passporttrainer.presentation.TrainingScopePresentation;
+import ua.passporttrainer.navigation.NavigationException;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
+import ua.passporttrainer.presentation.LearningEntityPresentation;
+import ua.passporttrainer.presentation.QuestionBankItemPresentation;
+import ua.passporttrainer.presentation.ResultHistoryItemPresentation;
+import ua.passporttrainer.presentation.TrainingScopePresentation;
 import ua.passporttrainer.repository.PassportRepository;
 import ua.passporttrainer.repository.RepositoryAccessException;
 import ua.passporttrainer.repository.ResultRepository;
 import ua.passporttrainer.repository.UserRepository;
-import ua.passporttrainer.security.CurrentUserSession;
 import ua.passporttrainer.security.AuthenticatedUser;
+import ua.passporttrainer.security.CurrentUserSession;
 import ua.passporttrainer.security.PasswordHasher;
-import ua.passporttrainer.service.ExamResultService;
 import ua.passporttrainer.service.AccountSessionService;
 import ua.passporttrainer.service.AuthenticationService;
+import ua.passporttrainer.service.AuthorizationException;
 import ua.passporttrainer.service.AuthorizationService;
 import ua.passporttrainer.service.CurrentUserResultsService;
+import ua.passporttrainer.service.ExamResultService;
 import ua.passporttrainer.service.ExaminationConfigurationFactory;
 import ua.passporttrainer.service.GeneratedQuestionSetProvider;
 import ua.passporttrainer.service.PassportService;
+import ua.passporttrainer.service.QuestionVersionInput;
 import ua.passporttrainer.service.QuizGenerationService;
 import ua.passporttrainer.service.QuizSessionCoordinator;
 import ua.passporttrainer.service.QuizSessionLifecycleService;
 import ua.passporttrainer.service.StatisticsService;
 import ua.passporttrainer.service.UserAccountService;
-
-import java.nio.file.Path;
-import java.text.MessageFormat;
-import java.text.Normalizer;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.sql.SQLException;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Optional;
-import java.util.Map;
-import java.util.ResourceBundle;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BooleanSupplier;
-import java.util.function.LongSupplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -110,6 +133,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CatalogueUiSmokeTest {
@@ -160,6 +184,7 @@ class CatalogueUiSmokeTest {
                         application.examResultService(),
                         application.accountSessionService(),
                         application.currentUserResultsService(),
+                        Optional.empty(),
                         new FileSystemPassportImageLocator(temporaryDirectory),
                         ignored -> true,
                         RESOURCES
@@ -268,6 +293,7 @@ class CatalogueUiSmokeTest {
                         application.examResultService(),
                         application.accountSessionService(),
                         application.currentUserResultsService(),
+                        Optional.empty(),
                         new FileSystemPassportImageLocator(temporaryDirectory),
                         ignored -> true,
                         RESOURCES
@@ -361,7 +387,10 @@ class CatalogueUiSmokeTest {
                     application.examResultService(),
                     application.accountSessionService(),
                     application.currentUserResultsService(),
-                    new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                    Optional.empty(),
+                    new FileSystemPassportImageLocator(
+                            Path.of("Зразки паспортних документів")
+                    ),
                     ignored -> true,
                     RESOURCES
             );
@@ -538,6 +567,7 @@ class CatalogueUiSmokeTest {
                                 examResultService(),
                                 accountAccess,
                                 currentUserResultsService(),
+                                Optional.empty(),
                                 new FileSystemPassportImageLocator(
                                         Path.of("Зразки паспортних документів")
                                 ),
@@ -592,7 +622,10 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
-                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
                         ignored -> true,
                         RESOURCES
                 );
@@ -691,7 +724,10 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
-                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
                         ignored -> true,
                         RESOURCES
                 );
@@ -752,6 +788,7 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
+                        Optional.empty(),
                         new FileSystemPassportImageLocator(emptyAssetRoot),
                         ignored -> true,
                         RESOURCES
@@ -846,7 +883,10 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
-                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
                         ignored -> true,
                         RESOURCES
                 );
@@ -903,7 +943,10 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
-                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
                         ignored -> true,
                         RESOURCES
                 );
@@ -1008,7 +1051,10 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
-                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
                         ignored -> true,
                         RESOURCES
                 );
@@ -1133,6 +1179,7 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
+                        Optional.empty(),
                         new FileSystemPassportImageLocator(temporaryDirectory),
                         ignored -> true,
                         resourcesWithoutMapGroupLabel()
@@ -1206,7 +1253,10 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
-                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
                         ignored -> true,
                         RESOURCES
                 );
@@ -1311,6 +1361,7 @@ class CatalogueUiSmokeTest {
                                 examResultService(),
                                 accountSessionService(),
                                 currentUserResultsService(),
+                                Optional.empty(),
                                 new FileSystemPassportImageLocator(temporaryDirectory),
                                 ignored -> true,
                                 RESOURCES
@@ -1473,7 +1524,10 @@ class CatalogueUiSmokeTest {
                     new ExamResultService(resultRepository),
                     accountSessionService(),
                     currentUserResultsService(),
-                    new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                    Optional.empty(),
+                    new FileSystemPassportImageLocator(
+                            Path.of("Зразки паспортних документів")
+                    ),
                     ignored -> true,
                     RESOURCES
             );
@@ -1602,6 +1656,7 @@ class CatalogueUiSmokeTest {
                             examResultService(),
                             accountSessionService(),
                             currentUserResultsService(),
+                            Optional.empty(),
                             new FileSystemPassportImageLocator(
                                     Path.of("Зразки паспортних документів")
                             ),
@@ -1678,6 +1733,7 @@ class CatalogueUiSmokeTest {
                                 examResultService(),
                                 accountSessionService(),
                                 currentUserResultsService(),
+                                Optional.empty(),
                                 new FileSystemPassportImageLocator(
                                         Path.of("Зразки паспортних документів")
                                 ),
@@ -1736,6 +1792,7 @@ class CatalogueUiSmokeTest {
                                 examResultService(),
                                 accountSessionService(),
                                 currentUserResultsService(),
+                                Optional.empty(),
                                 new FileSystemPassportImageLocator(
                                         Path.of("Зразки паспортних документів")
                                 ),
@@ -1967,7 +2024,10 @@ class CatalogueUiSmokeTest {
                         examResultService(),
                         accountSessionService(),
                         currentUserResultsService(),
-                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
                         ignored -> true,
                         RESOURCES
                 );
@@ -2079,6 +2139,7 @@ class CatalogueUiSmokeTest {
                                 examResultService(),
                                 accountSessionService(),
                                 currentUserResultsService(),
+                                Optional.empty(),
                                 new FileSystemPassportImageLocator(temporaryDirectory),
                                 ignored -> true,
                                 RESOURCES
@@ -2116,6 +2177,7 @@ class CatalogueUiSmokeTest {
                                 examResultService(),
                                 accountSessionService(),
                                 currentUserResultsService(),
+                                Optional.empty(),
                                 new FileSystemPassportImageLocator(temporaryDirectory),
                                 ignored -> true,
                                 RESOURCES
@@ -2157,6 +2219,7 @@ class CatalogueUiSmokeTest {
                                 examResultService(),
                                 accountSessionService(),
                                 currentUserResultsService(),
+                                Optional.empty(),
                                 new FileSystemPassportImageLocator(temporaryDirectory),
                                 ignored -> true,
                                 RESOURCES
@@ -2176,6 +2239,471 @@ class CatalogueUiSmokeTest {
         });
     }
 
+    @Test
+    void administratorCreatesVersionsLinksManagedImagesAndArchivesThroughQuestionBank()
+            throws Exception {
+        Path catalogueDatabase = temporaryDirectory.resolve("question-bank-catalogue.sqlite");
+        Path applicationDatabase = temporaryDirectory.resolve("question-bank-application.sqlite");
+        Path mediaRoot = temporaryDirectory.resolve("question-bank-media");
+        CatalogueTestSupport.importCatalogue(catalogueDatabase);
+        CatalogueApplicationContext catalogue =
+                CatalogueApplicationContext.openReadOnly(catalogueDatabase);
+        ApplicationDatabaseContext application =
+                ApplicationDatabaseContext.open(applicationDatabase, mediaRoot);
+        loginAdministrator(application, "question-bank-admin");
+        Path corruptImage = temporaryDirectory.resolve("question-bank-corrupt.png");
+        Files.writeString(corruptImage, "not an image");
+        Path questionImage = writeUiImage(
+                temporaryDirectory.resolve("question-bank-question.png"), 6, 4
+        );
+        Path optionImage = writeUiImage(
+                temporaryDirectory.resolve("question-bank-option.png"), 5, 3
+        );
+        Deque<Path> selectedImages = new ArrayDeque<>(List.of(
+                corruptImage, questionImage, optionImage
+        ));
+        Deque<Boolean> archiveAnswers = new ArrayDeque<>(List.of(false, true));
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = questionBankFactory(
+                        catalogue,
+                        application,
+                        owner -> Optional.ofNullable(selectedImages.pollFirst()),
+                        prompt -> archiveAnswers.removeFirst(),
+                        temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.START);
+                stage.show();
+
+                Parent startRoot = stage.getScene().getRoot();
+                Button questionBankButton = control(
+                        startRoot, "#questionBankButton", Button.class
+                );
+                assertTrue(questionBankButton.isVisible());
+                assertTrue(questionBankButton.isManaged());
+                questionBankButton.fire();
+
+                Parent bankRoot = stage.getScene().getRoot();
+                @SuppressWarnings("unchecked")
+                TableView<QuestionBankItemPresentation> table = control(
+                        bankRoot, "#questionsTable", TableView.class
+                );
+                assertTrue(table.getItems().isEmpty());
+                assertEquals(
+                        RESOURCES.getString("questionBank.empty"),
+                        control(bankRoot, "#statusLabel", Label.class).getText()
+                );
+                control(bankRoot, "#createQuestionButton", Button.class).fire();
+
+                Parent editorRoot = stage.getScene().getRoot();
+                editorRoot.applyCss();
+                editorRoot.layout();
+                control(editorRoot, "#saveButton", Button.class).fire();
+                assertEquals(
+                        RESOURCES.getString("questionBank.validation.invalid"),
+                        control(editorRoot, "#statusLabel", Label.class).getText()
+                );
+                assertTrue(application.adminQuestionService().listQuestions().isEmpty());
+
+                control(editorRoot, "#questionMediaImportButton", Button.class).fire();
+                assertEquals(
+                        RESOURCES.getString("questionBank.media.invalid"),
+                        control(editorRoot, "#statusLabel", Label.class).getText()
+                );
+                control(editorRoot, "#questionMediaImportButton", Button.class).fire();
+                control(editorRoot, "#optionMediaImport-1", Button.class).fire();
+                control(editorRoot, "#promptField", TextArea.class)
+                        .setText("Which answer is correct?");
+                control(editorRoot, "#instructionsField", TextArea.class)
+                        .setText("Choose one answer.");
+                control(editorRoot, "#explanationField", TextArea.class)
+                        .setText("The first option is correct.");
+                control(editorRoot, "#difficultyField", TextField.class).setText("basic");
+                control(editorRoot, "#optionText-0", TextField.class).setText("Correct");
+                control(editorRoot, "#optionText-1", TextField.class).setText("Wrong");
+                control(editorRoot, "#optionCorrect-0", RadioButton.class).setSelected(true);
+                control(editorRoot, "#saveButton", Button.class).fire();
+
+                assertEquals(
+                        RESOURCES.getString("questionBank.saveSuccess"),
+                        control(editorRoot, "#statusLabel", Label.class).getText()
+                );
+                List<Question> questions = application.adminQuestionService().listQuestions();
+                assertEquals(1, questions.size());
+                Question question = questions.getFirst();
+                List<QuestionVersion> initialHistory = application.adminQuestionService()
+                        .listQuestionVersions(question.questionId());
+                assertEquals(1, initialHistory.size());
+                QuestionVersion firstVersion = initialHistory.getFirst();
+                assertTrue(firstVersion.mediaId().isPresent());
+                assertTrue(firstVersion.options().get(1).mediaId().isPresent());
+                assertNotNull(control(
+                        editorRoot, "#questionMediaPreview", ImageView.class
+                ).getImage());
+                assertNotNull(control(
+                        editorRoot, "#optionMediaPreview-1", ImageView.class
+                ).getImage());
+                Path questionManagedFile = application.adminMediaService().resolveImage(
+                        firstVersion.mediaId().orElseThrow()
+                );
+                Path optionManagedFile = application.adminMediaService().resolveImage(
+                        firstVersion.options().get(1).mediaId().orElseThrow()
+                );
+
+                control(editorRoot, "#editorBackButton", Button.class).fire();
+                assertSame(bankRoot, stage.getScene().getRoot());
+                assertEquals(1, table.getItems().size());
+                table.getSelectionModel().selectFirst();
+                control(bankRoot, "#editButton", Button.class).fire();
+
+                Parent editRoot = stage.getScene().getRoot();
+                editRoot.applyCss();
+                editRoot.layout();
+                assertNotNull(control(
+                        editRoot, "#questionMediaPreview", ImageView.class
+                ).getImage());
+                assertNotNull(control(
+                        editRoot, "#optionMediaPreview-1", ImageView.class
+                ).getImage());
+                control(editRoot, "#promptField", TextArea.class)
+                        .setText("Updated immutable prompt");
+                control(editRoot, "#saveButton", Button.class).fire();
+
+                List<QuestionVersion> updatedHistory = application.adminQuestionService()
+                        .listQuestionVersions(question.questionId());
+                assertAll(
+                        () -> assertEquals(2, updatedHistory.size()),
+                        () -> assertEquals(
+                                "Which answer is correct?", updatedHistory.getFirst().prompt()
+                        ),
+                        () -> assertEquals(
+                                "Updated immutable prompt", updatedHistory.getLast().prompt()
+                        )
+                );
+                control(editRoot, "#editorBackButton", Button.class).fire();
+                table.getSelectionModel().selectFirst();
+                control(bankRoot, "#activateButton", Button.class).fire();
+                assertEquals(
+                        QuestionLifecycleState.ACTIVE,
+                        application.adminQuestionService()
+                                .findQuestion(question.questionId()).orElseThrow().lifecycleState()
+                );
+
+                table.getSelectionModel().selectFirst();
+                control(bankRoot, "#archiveButton", Button.class).fire();
+                assertEquals(
+                        QuestionLifecycleState.ACTIVE,
+                        application.adminQuestionService()
+                                .findQuestion(question.questionId()).orElseThrow().lifecycleState()
+                );
+                control(bankRoot, "#archiveButton", Button.class).fire();
+                assertEquals(
+                        QuestionLifecycleState.ARCHIVED,
+                        application.adminQuestionService()
+                                .findQuestion(question.questionId()).orElseThrow().lifecycleState()
+                );
+                assertTrue(control(bankRoot, "#editButton", Button.class).isDisabled());
+                assertTrue(Files.isRegularFile(questionManagedFile));
+                assertTrue(Files.isRegularFile(optionManagedFile));
+
+                Files.delete(questionManagedFile);
+                navigation.show(
+                        View.QUESTION_EDITOR,
+                        QuestionEditorController.class,
+                        controller -> controller.edit(question.questionId(), () -> {
+                        })
+                );
+                Parent archivedEditorRoot = stage.getScene().getRoot();
+                archivedEditorRoot.applyCss();
+                archivedEditorRoot.layout();
+                assertTrue(control(
+                        archivedEditorRoot, "#saveButton", Button.class
+                ).isDisabled());
+                assertFalse(control(
+                        archivedEditorRoot, "#promptField", TextArea.class
+                ).isEditable());
+                assertNull(control(
+                        archivedEditorRoot, "#questionMediaPreview", ImageView.class
+                ).getImage());
+                assertEquals(
+                        RESOURCES.getString("questionBank.media.previewMissing"),
+                        control(
+                                archivedEditorRoot,
+                                "#questionMediaStatusLabel",
+                                Label.class
+                        ).getText()
+                );
+                assertNotNull(control(
+                        archivedEditorRoot, "#optionMediaPreview-1", ImageView.class
+                ).getImage());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void questionBankFiltersEveryLifecycleAndShowsRepositoryFailure() throws Exception {
+        Path catalogueDatabase = temporaryDirectory.resolve("question-filter-catalogue.sqlite");
+        Path applicationDatabase = temporaryDirectory.resolve("question-filter-application.sqlite");
+        CatalogueTestSupport.importCatalogue(catalogueDatabase);
+        CatalogueApplicationContext catalogue =
+                CatalogueApplicationContext.openReadOnly(catalogueDatabase);
+        ApplicationDatabaseContext application = ApplicationDatabaseContext.open(
+                applicationDatabase, temporaryDirectory.resolve("question-filter-media")
+        );
+        loginAdministrator(application, "filter-admin");
+        Question draft = application.adminQuestionService().createDraftQuestion(
+                authoredInput("Draft question")
+        );
+        Question active = application.adminQuestionService().createDraftQuestion(
+                authoredInput("Active question")
+        );
+        application.adminQuestionService().activateQuestion(active.questionId());
+        Question archived = application.adminQuestionService().createDraftQuestion(
+                authoredInput("Archived question")
+        );
+        application.adminQuestionService().archiveQuestion(archived.questionId());
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = questionBankFactory(
+                        catalogue,
+                        application,
+                        owner -> Optional.empty(),
+                        prompt -> false,
+                        temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.QUESTION_BANK);
+                stage.show();
+                Parent root = stage.getScene().getRoot();
+                @SuppressWarnings("unchecked")
+                TableView<QuestionBankItemPresentation> table = control(
+                        root, "#questionsTable", TableView.class
+                );
+                @SuppressWarnings("unchecked")
+                ComboBox<Object> filter = control(root, "#lifecycleFilter", ComboBox.class);
+
+                assertEquals(3, table.getItems().size());
+                filter.getSelectionModel().select(1);
+                assertEquals(
+                        List.of(draft.questionId()),
+                        table.getItems().stream()
+                                .map(QuestionBankItemPresentation::questionId)
+                                .toList()
+                );
+                filter.getSelectionModel().select(2);
+                assertEquals(
+                        List.of(active.questionId()),
+                        table.getItems().stream()
+                                .map(QuestionBankItemPresentation::questionId)
+                                .toList()
+                );
+                filter.getSelectionModel().select(3);
+                assertEquals(
+                        List.of(archived.questionId()),
+                        table.getItems().stream()
+                                .map(QuestionBankItemPresentation::questionId)
+                                .toList()
+                );
+            } finally {
+                stage.close();
+            }
+        });
+
+        Path failureDatabase = temporaryDirectory.resolve("question-failure-application.sqlite");
+        ApplicationDatabaseContext failingApplication = ApplicationDatabaseContext.open(
+                failureDatabase, temporaryDirectory.resolve("question-failure-media")
+        );
+        loginAdministrator(failingApplication, "failure-admin");
+        try (Connection connection =
+                     new SQLiteConnectionProvider(failureDatabase).getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE questions RENAME TO unavailable_questions");
+        }
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = questionBankFactory(
+                        catalogue,
+                        failingApplication,
+                        owner -> Optional.empty(),
+                        prompt -> false,
+                        temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.QUESTION_BANK);
+                stage.show();
+                Parent root = stage.getScene().getRoot();
+                assertEquals(
+                        RESOURCES.getString("questionBank.error.load"),
+                        control(root, "#statusLabel", Label.class).getText()
+                );
+                @SuppressWarnings("unchecked")
+                TableView<QuestionBankItemPresentation> table = control(
+                        root, "#questionsTable", TableView.class
+                );
+                assertTrue(table.getItems().isEmpty());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void userAnonymousAndInactiveAdministratorCannotEnterQuestionBank() throws Exception {
+        Path catalogueDatabase = temporaryDirectory.resolve("question-denied-catalogue.sqlite");
+        Path applicationDatabase = temporaryDirectory.resolve("question-denied-application.sqlite");
+        CatalogueTestSupport.importCatalogue(catalogueDatabase);
+        CatalogueApplicationContext catalogue =
+                CatalogueApplicationContext.openReadOnly(catalogueDatabase);
+        ApplicationDatabaseContext application = ApplicationDatabaseContext.open(
+                applicationDatabase, temporaryDirectory.resolve("question-denied-media")
+        );
+        Instant createdAt = Instant.parse("2026-10-08T10:00:00Z");
+        User ordinary = application.userRepository().create(new NewUser(
+                "question-user", "Question User", "encoded-test-hash",
+                UserRole.USER, createdAt
+        ));
+        User administrator = application.userRepository().create(new NewUser(
+                "inactive-question-admin", "Inactive Admin", "encoded-test-hash",
+                UserRole.ADMIN, createdAt
+        ));
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = questionBankFactory(
+                        catalogue,
+                        application,
+                        owner -> Optional.empty(),
+                        prompt -> false,
+                        temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
+
+                application.currentUserSession().logout();
+                assertQuestionBankDenied(stage, navigation, factory);
+
+                application.currentUserSession().login(AuthenticatedUser.from(ordinary));
+                assertQuestionBankDenied(stage, navigation, factory);
+
+                application.currentUserSession().login(AuthenticatedUser.from(administrator));
+                application.userRepository().update(new User(
+                        administrator.id(),
+                        administrator.username(),
+                        administrator.displayName(),
+                        administrator.passwordHash(),
+                        administrator.role(),
+                        false,
+                        administrator.createdAt(),
+                        administrator.updatedAt().plusSeconds(1)
+                ));
+                assertQuestionBankDenied(stage, navigation, factory);
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    private static ApplicationControllerFactory questionBankFactory(
+            CatalogueApplicationContext catalogue,
+            ApplicationDatabaseContext application,
+            MediaSourceChooser mediaSourceChooser,
+            QuestionArchiveConfirmation archiveConfirmation,
+            Path assetRoot
+    ) {
+        QuizSessionCoordinator coordinator = sessionCoordinator(
+                catalogue,
+                () -> application.currentUserSession().currentUserIdOr(
+                        QuizSessionCoordinator.ANONYMOUS_USER_ID
+                )
+        );
+        return ApplicationControllerFactory.available(
+                catalogue,
+                coordinator,
+                application.examResultService(),
+                application.accountSessionService(),
+                application.currentUserResultsService(),
+                Optional.of(new AdminQuestionBankUiDependencies(
+                        application.adminQuestionService(),
+                        application.adminMediaService(),
+                        mediaSourceChooser,
+                        archiveConfirmation
+                )),
+                new FileSystemPassportImageLocator(assetRoot),
+                ignored -> true,
+                RESOURCES
+        );
+    }
+
+    private static User loginAdministrator(
+            ApplicationDatabaseContext application,
+            String username
+    ) {
+        Instant now = Instant.parse("2026-10-08T09:00:00Z");
+        User administrator = application.userRepository().create(new NewUser(
+                username, "Question Bank Administrator", "encoded-test-hash",
+                UserRole.ADMIN, now
+        ));
+        application.currentUserSession().login(AuthenticatedUser.from(administrator));
+        return administrator;
+    }
+
+    private static QuestionVersionInput authoredInput(String prompt) {
+        return new QuestionVersionInput(
+                AuthoredQuestionType.THEORETICAL,
+                prompt,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                List.of(
+                        new QuestionOption(
+                                "option:" + prompt + ":correct", 0, "Correct", true,
+                                Optional.empty()
+                        ),
+                        new QuestionOption(
+                                "option:" + prompt + ":wrong", 1, "Wrong", false,
+                                Optional.empty()
+                        )
+                ),
+                Optional.empty()
+        );
+    }
+
+    private static Path writeUiImage(Path path, int width, int height) throws Exception {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        assertTrue(ImageIO.write(image, "png", path.toFile()));
+        return path;
+    }
+
+    private static void assertQuestionBankDenied(
+            Stage stage,
+            NavigationService navigation,
+            ApplicationControllerFactory factory
+    ) {
+        navigation.resetTo(View.START);
+        Parent startRoot = stage.getScene().getRoot();
+        Button adminButton = control(startRoot, "#questionBankButton", Button.class);
+        assertFalse(adminButton.isVisible());
+        assertFalse(adminButton.isManaged());
+        assertThrows(
+                NavigationException.class,
+                () -> navigation.show(View.QUESTION_BANK)
+        );
+        assertSame(startRoot, stage.getScene().getRoot());
+        assertThrows(
+                AuthorizationException.class,
+                () -> factory.create(QuestionBankController.class, navigation)
+        );
+    }
+
     private static TrainingUi openTrainingConfiguration(
             CatalogueApplicationContext context,
             QuizSessionCoordinator coordinator,
@@ -2189,6 +2717,7 @@ class CatalogueUiSmokeTest {
                 examResultService(),
                 accountSessionService(),
                 currentUserResultsService(),
+                Optional.empty(),
                 imageLocator,
                 abandonmentConfirmation,
                 RESOURCES

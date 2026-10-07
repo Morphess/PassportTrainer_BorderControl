@@ -3,9 +3,12 @@ package ua.passporttrainer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import ua.passporttrainer.controller.QuestionBankController;
+import ua.passporttrainer.controller.QuestionEditorController;
 import ua.passporttrainer.model.DocumentType;
 import ua.passporttrainer.model.EntityType;
 import ua.passporttrainer.model.QuizQuestionType;
@@ -14,6 +17,7 @@ import ua.passporttrainer.model.UserRole;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ArchitectureTest {
 
@@ -86,4 +90,36 @@ class ArchitectureTest {
         assertEquals(List.of("USER", "ADMIN"),
                 List.of(UserRole.values()).stream().map(Enum::name).toList());
     }
+    @Test
+    void questionBankControllersDependOnServicesInsteadOfPersistence() {
+        for (Class<?> controller : List.of(
+                QuestionBankController.class,
+                QuestionEditorController.class
+        )) {
+            Arrays.stream(controller.getDeclaredFields())
+                    .map(field -> field.getType())
+                    .forEach(type -> assertTrue(
+                            allowedControllerDependency(type),
+                            () -> controller.getSimpleName()
+                                    + " has forbidden field dependency " + type.getName()
+                    ));
+            Arrays.stream(controller.getDeclaredConstructors())
+                    .flatMap(constructor -> Arrays.stream(constructor.getParameterTypes()))
+                    .forEach(type -> assertTrue(
+                            allowedControllerDependency(type),
+                            () -> controller.getSimpleName()
+                                    + " has forbidden constructor dependency " + type.getName()
+                    ));
+        }
+    }
+
+    private static boolean allowedControllerDependency(Class<?> type) {
+        String name = type.getName();
+        return !name.startsWith("ua.passporttrainer.repository.")
+                && !name.startsWith("ua.passporttrainer.database.")
+                && !name.startsWith("java.sql.")
+                && !name.equals("ua.passporttrainer.media.ManagedMediaStorage")
+                && !name.equals("ua.passporttrainer.media.ManagedMediaResolver");
+    }
+
 }

@@ -308,3 +308,50 @@
 .results-content .table-cell {
     -fx-padding: 9px 10px;
 }
+
+.success-label {
+    -fx-text-fill: #86efac;
+}
+
+.question-bank-content,
+.question-editor-content {
+    -fx-padding: 24px 0 18px 0;
+}
+
+.question-bank-content .table-view {
+    -fx-background-color: #f8fafc;
+    -fx-border-color: #64748b;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+}
+
+.question-bank-content .table-cell {
+    -fx-padding: 9px 10px;
+}
+
+.question-editor-scroll,
+.question-editor-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.question-editor-content .text-area,
+.question-editor-content .text-field {
+    -fx-background-color: #f8fafc;
+    -fx-border-color: #64748b;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-font-size: 14px;
+}
+
+.question-editor-content .radio-button {
+    -fx-text-fill: #e2e8f0;
+}
+
+.question-bank-state {
+    -fx-font-weight: bold;
+    -fx-text-fill: #e2e8f0;
+}
+
+.question-bank-option-row {
+    -fx-max-width: 920px;
+}

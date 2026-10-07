@@ -60,6 +60,11 @@ public final class AdminQuestionService {
         this.idSupplier = Objects.requireNonNull(idSupplier, "idSupplier");
     }
 
+    /** Fails unless the current persisted principal is an active administrator. */
+    public void requireAdminAccess() {
+        authorizationService.requireAdmin();
+    }
+
     public Question createDraftQuestion(QuestionVersionInput input) {
         AuthenticatedUser administrator = authorizationService.requireAdmin();
         validationService.validateVersionInput(input);

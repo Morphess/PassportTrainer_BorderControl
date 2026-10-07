@@ -45,6 +45,7 @@ class AdminServicesAuthorizationTest {
         ApplicationDatabaseContext context = open("administrator.sqlite");
         User administrator = createUser(context, "admin", UserRole.ADMIN);
         context.currentUserSession().login(AuthenticatedUser.from(administrator));
+        context.adminQuestionService().requireAdminAccess();
 
         Question question = context.adminQuestionService().createDraftQuestion(
                 questionInput("Select the correct answer")
@@ -160,6 +161,7 @@ class AdminServicesAuthorizationTest {
 
     private static List<Executable> everyAdminOperation(ApplicationDatabaseContext context) {
         return List.of(
+                () -> context.adminQuestionService().requireAdminAccess(),
                 () -> context.adminQuestionService()
                         .createDraftQuestion(questionInput("Prompt")),
                 () -> context.adminQuestionService().findQuestion("question:missing"),
@@ -191,6 +193,7 @@ class AdminServicesAuthorizationTest {
                 ),
                 () -> context.adminMediaService().findMetadata("media:missing"),
                 () -> context.adminMediaService().listMetadata(),
+                () -> context.adminMediaService().resolveImage("media:missing"),
                 () -> context.adminMediaService().archiveMetadata("media:missing")
         );
     }
