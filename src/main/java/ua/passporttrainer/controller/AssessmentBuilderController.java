@@ -187,7 +187,9 @@ public final class AssessmentBuilderController {
             if (definition.assessment().state() != AssessmentState.ARCHIVED) {
                 throw new IllegalStateException("Retained definition is not archived");
             }
-            builderTitleLabel.setText(resources.getString("assessmentBuilder.editor.viewTitle"));
+            builderTitleLabel.setText(resources.getString(
+                    "assessmentBuilder.editor.archivedDraftTitle"
+            ));
             lifecycleValueLabel.setText(
                     resources.getString("assessmentBuilder.lifecycle.ARCHIVED")
             );

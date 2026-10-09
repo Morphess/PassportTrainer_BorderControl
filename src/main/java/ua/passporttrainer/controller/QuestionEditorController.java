@@ -172,7 +172,12 @@ public final class QuestionEditorController {
     }
 
     private void showVersion(Question question, QuestionVersion version) {
-        editorTitleLabel.setText(resources.getString("questionBank.editor.editTitle"));
+        boolean archived = question.lifecycleState() == QuestionLifecycleState.ARCHIVED;
+        editorTitleLabel.setText(resources.getString(
+                archived
+                        ? "questionBank.editor.viewTitle"
+                        : "questionBank.editor.editTitle"
+        ));
         lifecycleLabel.setText(resources.getString(
                 "questionBank.lifecycle." + question.lifecycleState().name()
         ));
@@ -407,7 +412,10 @@ public final class QuestionEditorController {
     private void showStatus(String resourceKey, boolean error) {
         statusLabel.setText(resources.getString(resourceKey));
         statusLabel.getStyleClass().removeAll("support-label", "error-label", "success-label");
-        statusLabel.getStyleClass().add(error ? "error-label" : "success-label");
+        boolean success = resourceKey.endsWith("Success");
+        statusLabel.getStyleClass().add(
+                error ? "error-label" : success ? "success-label" : "support-label"
+        );
         statusLabel.setVisible(true);
         statusLabel.setManaged(true);
     }

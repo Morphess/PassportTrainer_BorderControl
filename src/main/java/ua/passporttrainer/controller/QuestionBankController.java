@@ -188,7 +188,7 @@ public final class QuestionBankController {
     @FXML
     private void editSelected() {
         QuestionBankItemPresentation selected = questionsTable.getSelectionModel().getSelectedItem();
-        if (selected == null || selected.lifecycleState() == QuestionLifecycleState.ARCHIVED) {
+        if (selected == null) {
             return;
         }
         navigationService.show(
@@ -244,15 +244,16 @@ public final class QuestionBankController {
 
     private void updateActionState() {
         QuestionBankItemPresentation selected = questionsTable.getSelectionModel().getSelectedItem();
-        editButton.setDisable(
-                selected == null || selected.lifecycleState() == QuestionLifecycleState.ARCHIVED
-        );
+        boolean archived = selected != null
+                && selected.lifecycleState() == QuestionLifecycleState.ARCHIVED;
+        editButton.setText(resources.getString(
+                archived ? "questionBank.view" : "questionBank.edit"
+        ));
+        editButton.setDisable(selected == null);
         activateButton.setDisable(
                 selected == null || selected.lifecycleState() != QuestionLifecycleState.DRAFT
         );
-        archiveButton.setDisable(
-                selected == null || selected.lifecycleState() == QuestionLifecycleState.ARCHIVED
-        );
+        archiveButton.setDisable(selected == null || archived);
     }
 
     private void setActionsDisabled(boolean disabled) {

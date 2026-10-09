@@ -85,6 +85,7 @@ import ua.passporttrainer.database.SQLiteConnectionProvider;
 import ua.passporttrainer.image.FileSystemPassportImageLocator;
 import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.map.WorldMapPane;
+import ua.passporttrainer.model.AssessmentDefinition;
 import ua.passporttrainer.model.AssessmentDraftDefinition;
 import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
@@ -2417,20 +2418,34 @@ class CatalogueUiSmokeTest {
                         application.adminQuestionService()
                                 .findQuestion(question.questionId()).orElseThrow().lifecycleState()
                 );
-                assertTrue(control(bankRoot, "#editButton", Button.class).isDisabled());
+                table.getSelectionModel().selectFirst();
+                Button archivedOpenButton = control(
+                        bankRoot, "#editButton", Button.class
+                );
+                assertFalse(archivedOpenButton.isDisabled());
+                assertEquals(
+                        RESOURCES.getString("questionBank.view"),
+                        archivedOpenButton.getText()
+                );
                 assertTrue(Files.isRegularFile(questionManagedFile));
                 assertTrue(Files.isRegularFile(optionManagedFile));
 
                 Files.delete(questionManagedFile);
-                navigation.show(
-                        View.QUESTION_EDITOR,
-                        QuestionEditorController.class,
-                        controller -> controller.edit(question.questionId(), () -> {
-                        })
-                );
+                archivedOpenButton.fire();
                 Parent archivedEditorRoot = stage.getScene().getRoot();
                 archivedEditorRoot.applyCss();
                 archivedEditorRoot.layout();
+                assertEquals(
+                        RESOURCES.getString("questionBank.editor.viewTitle"),
+                        control(
+                                archivedEditorRoot, "#editorTitleLabel", Label.class
+                        ).getText()
+                );
+                Label archivedStatus = control(
+                        archivedEditorRoot, "#statusLabel", Label.class
+                );
+                assertTrue(archivedStatus.getStyleClass().contains("support-label"));
+                assertFalse(archivedStatus.getStyleClass().contains("success-label"));
                 assertTrue(control(
                         archivedEditorRoot, "#saveButton", Button.class
                 ).isDisabled());
@@ -2969,6 +2984,14 @@ class CatalogueUiSmokeTest {
                 archivedDraftRoot.applyCss();
                 archivedDraftRoot.layout();
                 assertEquals(
+                        RESOURCES.getString(
+                                "assessmentBuilder.editor.archivedDraftTitle"
+                        ),
+                        control(
+                                archivedDraftRoot, "#builderTitleLabel", Label.class
+                        ).getText()
+                );
+                assertEquals(
                         "Archived assessment draft",
                         control(archivedDraftRoot, "#titleField", TextField.class).getText()
                 );
@@ -3038,6 +3061,263 @@ class CatalogueUiSmokeTest {
                 stage.close();
             }
         });
+    }
+
+    @Test
+    void administratorCompletesIntegratedAuthoringFlowAndKeepsArchivedHistoryReadable()
+            throws Exception {
+        Path catalogueDatabase = temporaryDirectory.resolve(
+                "admin-authoring-catalogue.sqlite"
+        );
+        Path applicationDatabase = temporaryDirectory.resolve(
+                "admin-authoring-application.sqlite"
+        );
+        CatalogueTestSupport.importCatalogue(catalogueDatabase);
+        CatalogueApplicationContext catalogue =
+                CatalogueApplicationContext.openReadOnly(catalogueDatabase);
+        ApplicationDatabaseContext application = ApplicationDatabaseContext.open(
+                applicationDatabase, temporaryDirectory.resolve("admin-authoring-media")
+        );
+        loginAdministrator(application, "admin-authoring");
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = adminAuthoringFactory(
+                        catalogue,
+                        application,
+                        owner -> Optional.empty(),
+                        prompt -> true,
+                        alwaysConfirmAssessments(),
+                        temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(
+                        stage, RESOURCES, factory
+                );
+                navigation.show(View.START);
+                stage.show();
+                Parent startRoot = stage.getScene().getRoot();
+
+                control(startRoot, "#questionBankButton", Button.class).fire();
+                Parent bankRoot = stage.getScene().getRoot();
+                control(bankRoot, "#createQuestionButton", Button.class).fire();
+                Parent editorRoot = stage.getScene().getRoot();
+                editorRoot.applyCss();
+                editorRoot.layout();
+                control(editorRoot, "#promptField", TextArea.class)
+                        .setText("Integrated active question");
+                control(editorRoot, "#optionText-0", TextField.class).setText("Correct");
+                control(editorRoot, "#optionText-1", TextField.class).setText("Wrong");
+                control(editorRoot, "#optionCorrect-0", RadioButton.class)
+                        .setSelected(true);
+                control(editorRoot, "#saveButton", Button.class).fire();
+
+                Question question = application.adminQuestionService()
+                        .listQuestions().getFirst();
+                QuestionVersion authoredVersion = application.adminQuestionService()
+                        .listQuestionVersions(question.questionId()).getFirst();
+                control(editorRoot, "#editorBackButton", Button.class).fire();
+                assertSame(bankRoot, stage.getScene().getRoot());
+                @SuppressWarnings("unchecked")
+                TableView<QuestionBankItemPresentation> questionTable = control(
+                        bankRoot, "#questionsTable", TableView.class
+                );
+                questionTable.getSelectionModel().selectFirst();
+                control(bankRoot, "#activateButton", Button.class).fire();
+                assertEquals(
+                        QuestionLifecycleState.ACTIVE,
+                        application.adminQuestionService()
+                                .findQuestion(question.questionId())
+                                .orElseThrow()
+                                .lifecycleState()
+                );
+                control(bankRoot, "#backButton", Button.class).fire();
+                assertSame(startRoot, stage.getScene().getRoot());
+
+                control(startRoot, "#assessmentBuilderButton", Button.class).fire();
+                Parent assessmentListRoot = stage.getScene().getRoot();
+                control(
+                        assessmentListRoot, "#createAssessmentButton", Button.class
+                ).fire();
+                Parent builderRoot = stage.getScene().getRoot();
+                builderRoot.applyCss();
+                builderRoot.layout();
+                control(builderRoot, "#titleField", TextField.class)
+                        .setText("Integrated assessment");
+                control(builderRoot, "#saveButton", Button.class).fire();
+                @SuppressWarnings("unchecked")
+                ListView<AssessmentQuestionPresentation> availableQuestions = control(
+                        builderRoot, "#availableQuestionsList", ListView.class
+                );
+                assertEquals(1, availableQuestions.getItems().size());
+                assertEquals(
+                        authoredVersion.versionId(),
+                        availableQuestions.getItems().getFirst().versionId()
+                );
+                assertFalse(
+                        availableQuestions.getItems().getFirst().toString()
+                                .contains(authoredVersion.versionId())
+                );
+                availableQuestions.getSelectionModel().selectFirst();
+                control(builderRoot, "#addQuestionButton", Button.class).fire();
+                control(builderRoot, "#publishButton", Button.class).fire();
+
+                AssessmentDefinition assessment = application.adminAssessmentService()
+                        .listAssessments().getFirst();
+                AssessmentVersion published = application.adminAssessmentService()
+                        .listVersions(assessment.assessmentId()).getFirst();
+                assertEquals(
+                        List.of(authoredVersion.versionId()),
+                        published.questionVersionIds()
+                );
+                assertFalse(control(
+                        builderRoot, "#titleField", TextField.class
+                ).isEditable());
+                assertTrue(control(
+                        builderRoot, "#saveButton", Button.class
+                ).isDisabled());
+                control(builderRoot, "#backButton", Button.class).fire();
+                assertSame(assessmentListRoot, stage.getScene().getRoot());
+                control(assessmentListRoot, "#backButton", Button.class).fire();
+                assertSame(startRoot, stage.getScene().getRoot());
+
+                control(startRoot, "#questionBankButton", Button.class).fire();
+                Parent refreshedBankRoot = stage.getScene().getRoot();
+                assertNotSame(bankRoot, refreshedBankRoot);
+                @SuppressWarnings("unchecked")
+                TableView<QuestionBankItemPresentation> refreshedQuestionTable = control(
+                        refreshedBankRoot, "#questionsTable", TableView.class
+                );
+                refreshedQuestionTable.getSelectionModel().selectFirst();
+                control(refreshedBankRoot, "#archiveButton", Button.class).fire();
+                assertEquals(
+                        QuestionLifecycleState.ARCHIVED,
+                        application.adminQuestionService()
+                                .findQuestion(question.questionId())
+                                .orElseThrow()
+                                .lifecycleState()
+                );
+                refreshedQuestionTable.getSelectionModel().selectFirst();
+                Button viewQuestionButton = control(
+                        refreshedBankRoot, "#editButton", Button.class
+                );
+                assertEquals(
+                        RESOURCES.getString("questionBank.view"),
+                        viewQuestionButton.getText()
+                );
+                assertFalse(viewQuestionButton.isDisabled());
+                viewQuestionButton.fire();
+                Parent archivedQuestionRoot = stage.getScene().getRoot();
+                archivedQuestionRoot.applyCss();
+                archivedQuestionRoot.layout();
+                assertFalse(control(
+                        archivedQuestionRoot, "#promptField", TextArea.class
+                ).isEditable());
+                assertEquals(
+                        authoredVersion.prompt(),
+                        control(
+                                archivedQuestionRoot, "#promptField", TextArea.class
+                        ).getText()
+                );
+                control(
+                        archivedQuestionRoot, "#editorBackButton", Button.class
+                ).fire();
+                assertSame(refreshedBankRoot, stage.getScene().getRoot());
+                control(refreshedBankRoot, "#backButton", Button.class).fire();
+                assertSame(startRoot, stage.getScene().getRoot());
+
+                control(startRoot, "#assessmentBuilderButton", Button.class).fire();
+                Parent refreshedAssessmentListRoot = stage.getScene().getRoot();
+                assertNotSame(assessmentListRoot, refreshedAssessmentListRoot);
+                @SuppressWarnings("unchecked")
+                TableView<AssessmentListItemPresentation> assessmentTable = control(
+                        refreshedAssessmentListRoot,
+                        "#assessmentsTable",
+                        TableView.class
+                );
+                assessmentTable.getSelectionModel().selectFirst();
+                control(
+                        refreshedAssessmentListRoot, "#openButton", Button.class
+                ).fire();
+                Parent publishedRoot = stage.getScene().getRoot();
+                publishedRoot.applyCss();
+                publishedRoot.layout();
+                @SuppressWarnings("unchecked")
+                ListView<AssessmentQuestionPresentation> historicalQuestions = control(
+                        publishedRoot, "#selectedQuestionsList", ListView.class
+                );
+                assertEquals(1, historicalQuestions.getItems().size());
+                assertEquals(
+                        authoredVersion.versionId(),
+                        historicalQuestions.getItems().getFirst().versionId()
+                );
+                assertFalse(control(
+                        publishedRoot, "#titleField", TextField.class
+                ).isEditable());
+
+                control(publishedRoot, "#newDraftButton", Button.class).fire();
+                assertTrue(control(
+                        publishedRoot, "#titleField", TextField.class
+                ).isEditable());
+                @SuppressWarnings("unchecked")
+                ListView<AssessmentQuestionPresentation> refreshedAvailable = control(
+                        publishedRoot, "#availableQuestionsList", ListView.class
+                );
+                assertTrue(refreshedAvailable.getItems().isEmpty());
+                assertEquals(1, historicalQuestions.getItems().size());
+                control(publishedRoot, "#publishButton", Button.class).fire();
+                assertEquals(
+                        RESOURCES.getString(
+                                "assessmentBuilder.preflight.QUESTION_NOT_ACTIVE"
+                        ),
+                        control(publishedRoot, "#statusLabel", Label.class).getText()
+                );
+                assertEquals(
+                        1,
+                        application.adminAssessmentService()
+                                .listVersions(assessment.assessmentId())
+                                .size()
+                );
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    private static ApplicationControllerFactory adminAuthoringFactory(
+            CatalogueApplicationContext catalogue,
+            ApplicationDatabaseContext application,
+            MediaSourceChooser mediaSourceChooser,
+            QuestionArchiveConfirmation archiveConfirmation,
+            AssessmentActionConfirmation actionConfirmation,
+            Path assetRoot
+    ) {
+        QuizSessionCoordinator coordinator = sessionCoordinator(
+                catalogue,
+                () -> application.currentUserSession().currentUserIdOr(
+                        QuizSessionCoordinator.ANONYMOUS_USER_ID
+                )
+        );
+        return ApplicationControllerFactory.available(
+                catalogue,
+                coordinator,
+                application.examResultService(),
+                application.accountSessionService(),
+                application.currentUserResultsService(),
+                Optional.of(new AdminQuestionBankUiDependencies(
+                        application.adminQuestionService(),
+                        application.adminMediaService(),
+                        mediaSourceChooser,
+                        archiveConfirmation
+                )),
+                Optional.of(new AdminAssessmentUiDependencies(
+                        application.adminAssessmentService(),
+                        actionConfirmation
+                )),
+                new FileSystemPassportImageLocator(assetRoot),
+                ignored -> true,
+                RESOURCES
+        );
     }
 
     private static ApplicationControllerFactory assessmentBuilderFactory(

@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after the Stage 14D Assessment Builder pass. It distinguishes implemented behavior from architectural contracts and planned work.
+This document records the repository state after the Stage 14E Admin UX integration gate. It distinguishes implemented behavior from architectural contracts and planned work.
 
 ### Current technical baseline
 
@@ -32,7 +32,7 @@ This document records the repository state after the Stage 14D Assessment Builde
 - Repository interfaces for continents, countries, passports, users, results, settings, authored questions/versions, atomic Question Bank writes, media metadata, and atomic assessment draft/publication writes; `PassportRepository` includes one bounded quiz-candidate read.
 - Concrete writable-database `SQLiteQuestionRepository`, `SQLiteQuestionVersionRepository`, `SQLiteQuestionBankRepository`, `SQLiteMediaRepository`, and `SQLiteAssessmentRepository` implementations with deterministic reads, restrictive foreign keys, typed error mapping, durable archive state, and atomic Question Bank plus assessment draft/publication writes.
 - Authorization-aware `AdminQuestionService`, `AdminAssessmentService`, and `AdminMediaService` boundaries; every public operation requires the current persisted-active `ADMIN`. Question creation and updates validate content and lifecycle rules, derive author IDs from that principal, and append rather than mutate versions. Assessment publication preflights exact active QuestionVersion references and managed media, then atomically records an immutable ordered snapshot. Managed PNG/JPEG imports validate decoded content, stage under generated relative paths, compensate file/DB failures, and retain immutable files after metadata archive.
-- Localized ADMIN-only JavaFX Question Bank and Assessment Builder flows reached from START. Question Bank supports lifecycle filtering, immutable-version editing, valid activate/archive actions, archived read-only presentation, and optional managed-image import/link/preview/unlink. Assessment Builder supports lifecycle filtering, editable drafts, active-question selection/reordering, versioned policies, preview, confirmed publication, immutable published-version views, next-draft editing, and archive.
+- Localized ADMIN-only JavaFX Question Bank and Assessment Builder flows reached from START. Question Bank supports lifecycle filtering, immutable-version editing, valid activate/archive actions, normal-list access to archived read-only history, and optional managed-image import/link/preview/unlink. Assessment Builder supports lifecycle filtering, editable drafts, active-question selection/reordering, versioned policies, preview, confirmed publication, immutable published-version views, next-draft editing, and archive.
 - Service-layer classes using constructor injection, including catalogue browsing by canonical continent membership.
 - `DatabaseConnectionProvider` and `SQLiteConnectionProvider` with per-connection foreign-key enforcement and explicit read-only catalogue mode.
 - A separate writable per-user application SQLite database, created from checksummed application migrations independently of the strictly read-only passport catalogue; application V2 adds local users and referential result ownership, V3 adds the Admin content foundation, V4 adds optional question-version media references, V5 adds optional question-option media references, V6 adds optional decoded media dimensions, and V7 adds assessment drafts plus immutable published assessment versions and ordered question mappings.
@@ -47,7 +47,7 @@ This document records the repository state after the Stage 14D Assessment Builde
 - A complete non-persistent Training Mode UI: global or country-scoped configuration, all four generated question types across image/text and image-card layouts, safe image gating, authoritative immediate feedback, in-place progression, completion/result summary, restart, new configuration, main-menu reset, and confirmed abandonment.
 - A complete generated Examination Mode UI with a fixed 10-question/4-option global policy, no active correctness/running score, confirmed abandonment, completion-only result disclosure, transactional result persistence, explicit localized save retry, new Examination, and main-menu reset.
 - A JavaFX-independent `LearningService` that reuses `PassportRepository.findQuizEligibleCandidates()`, defensively applies the canonical `QuizCandidate.usable()` contract, deduplicates by canonical document, and returns stable presentation-safe entity/document models without creating a `QuizSession`.
-- A 295-test JUnit suite covering isolated catalogue and application SQLite integration, V1→V2→V3→V4→V5→V6→V7 migration/rollback, Question Bank and Assessment Builder workflows/atomicity/versioning, managed media validation/import/resolution/compensation/archive behavior, ADMIN authorization and JavaFX flows, user/authentication/session behavior, result ownership/idempotency/provenance/statistics, quiz-generation and lifecycle invariants, Learning/Training regression, deterministic production smokes, and JavaFX vertical behavior.
+- A 296-test JUnit suite covering isolated catalogue and application SQLite integration, V1→V2→V3→V4→V5→V6→V7 migration/rollback, Question Bank and Assessment Builder workflows/atomicity/versioning, managed media validation/import/resolution/compensation/archive behavior, ADMIN authorization and integrated authoring JavaFX flows, user/authentication/session behavior, result ownership/idempotency/provenance/statistics, quiz-generation and lifecycle invariants, Learning/Training regression, deterministic production smokes, and JavaFX vertical behavior.
 - A versioned TSV metadata layer for continent mappings, entity corrections, document-type aliases, exact source overrides, and service-file exclusions.
 - A JDK-only read-only scanner, deterministic manifest generator, strict validator, and command-line entry point in `ua.passporttrainer.manifest`.
 - A generated canonical TSV catalogue with 7 continents, 139 entities, 521 provisional document records, 521 source-image records, and 166 normalization aliases.
@@ -67,7 +67,7 @@ This document records the repository state after the Stage 14D Assessment Builde
 - Versioned SQLite schema creation and deterministic manifest ingestion are implemented; Windows packaging of the read-only catalogue and passport assets remains a later release concern.
 - Learning remains passive and non-scored; Training and active quiz sessions remain in-memory and non-persistent; only completed Examination summaries are persisted.
 - Training immediate disclosure and Examination non-disclosure are enforced through `QuizModePolicy` and the shared coordinator/question controller.
-- Stage 13 local users/authentication/results, Stage 14C.1 Question Bank workflows, Stage 14C.2A managed-media backend, Stage 14C.2B Question Bank/Admin media UI, and Stage 14D Assessment Builder are complete; authored/hybrid runtime providers, permissions matrix, analytics dashboard, settings, and active-session persistence remain future work.
+- Stage 13 local users/authentication/results, Stage 14C.1 Question Bank workflows, Stage 14C.2A managed-media backend, Stage 14C.2B Question Bank/Admin media UI, Stage 14D Assessment Builder, and Stage 14E Admin UX integration gate are complete; authored/hybrid runtime providers, permissions matrix, analytics dashboard, settings, and active-session persistence remain future work.
 - Localization infrastructure covers the implemented account, personal-results/statistics, catalogue, interactive-map, mode-selection, Learning, Training, generated Examination, ADMIN Question Bank/media, and Assessment Builder workflows in the default resource bundle; additional locales are not present.
 
 ### Not implemented
@@ -334,6 +334,13 @@ Stage 14D established that:
 - the localized START entry, assessment list, and builder use only `AdminAssessmentService` plus navigation/presentation boundaries; they support DRAFT/PUBLISHED/ARCHIVED filtering, question selection/reordering, policy preview, publish/archive confirmation, immutable published views, read-only archived views, and edit-after-publication through a new draft;
 - assessment definitions are persisted only. `QuestionSetProvider`, quiz/session/result contracts, passport catalogue data, and runtime execution remain unchanged for a later authored/hybrid integration stage.
 
+Stage 14E established that:
+
+- one production-factory JavaFX flow covers START → Question Bank authoring/activation → Assessment Builder selection/publication → immutable snapshot inspection, with Back navigation returning through the expected list and START roots;
+- newly activated questions appear in fresh builder state, archived questions disappear from new selection, and already published exact QuestionVersion snapshots remain readable; a next draft containing a subsequently archived question receives the localized publication-preflight failure without corrupting history;
+- archived Question Bank rows now open through the normal list action as localized read-only history, with view-specific action/title/status presentation; archived retained assessment drafts likewise use an explicit archived-draft heading;
+- active ADMIN, USER, anonymous, and inactive-ADMIN entry boundaries remain enforced by Admin services and controller construction. Runtime provider/session/result contracts, application schema V001–V007, catalogue data, and passport assets remain unchanged.
+
 ### Known technical debt
 
 - Domain records outside the Stage 4C quiz scope still provide limited validation of identifiers, nullability, and value ranges.
@@ -367,8 +374,8 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 - Keep JDK 25 active for Maven Wrapper.
 - For significant work: inspect, plan, identify affected files, implement, test, package, self-review, inspect the diff, and update project documentation.
 - Do not create Git commits unless directly requested by the user.
-- Stages 4A–13E established the catalogue, quiz modes, results, and local-user baseline; Stage 14A fixed the Admin architecture, Stage 14B added isolated schema/domain/repository/service foundations, Stage 14C delivered Question Bank and managed media workflows, and Stage 14D delivered immutable assessment publication plus its ADMIN JavaFX builder without runtime integration.
+- Stages 4A–13E established the catalogue, quiz modes, results, and local-user baseline; Stage 14A fixed the Admin architecture, Stage 14B added isolated schema/domain/repository/service foundations, Stage 14C delivered Question Bank and managed media workflows, Stage 14D delivered immutable assessment publication and its ADMIN builder, and Stage 14E completed the integrated Admin authoring UX gate without runtime integration.
 
 ### Immediate next step
 
-Stage 14D is complete. The next bounded Admin stage may build on immutable assessment versions; authored/hybrid runtime provider and execution integration remain future Stage 14F work.
+Stage 14E is complete. Stage 14F remains responsible for authored/hybrid provider and runtime assessment execution integration.
