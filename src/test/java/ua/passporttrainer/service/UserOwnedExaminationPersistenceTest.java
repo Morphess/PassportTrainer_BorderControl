@@ -45,7 +45,7 @@ class UserOwnedExaminationPersistenceTest {
         context.currentUserSession().login(AuthenticatedUser.from(user));
         QuizQuestion question = QuizSessionLifecycleServiceTest.question(1, "entity:ukraine");
         QuizSessionCoordinator coordinator = new QuizSessionCoordinator(
-                ignored -> new QuestionSet(List.of(question), Optional.empty()),
+                ignored -> QuestionSet.generated(List.of(question)),
                 new QuizSessionLifecycleService(CLOCK),
                 () -> context.currentUserSession().currentUserIdOr(
                         QuizSessionCoordinator.ANONYMOUS_USER_ID
@@ -53,7 +53,7 @@ class UserOwnedExaminationPersistenceTest {
                 () -> 500L,
                 () -> 600L
         );
-        coordinator.configure(new QuizSessionConfiguration(
+        coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(new QuizSessionConfiguration(
                 QuizMode.EXAMINATION,
                 1,
                 question.options().size(),
@@ -61,18 +61,13 @@ class UserOwnedExaminationPersistenceTest {
                 Set.of(),
                 Set.of(),
                 Set.of()
-        ));
+        )));
 
         coordinator.start();
         coordinator.submitAnswer(question.correctAnswerId());
         QuizSession completed = coordinator.complete();
         context.currentUserSession().logout();
-        context.examResultService().saveExamResult(
-                700L,
-                completed,
-                AssessmentSource.GENERATED,
-                coordinator.assessmentProvenance()
-        );
+        context.examResultService().saveExamResult(700L, completed, coordinator.executionDescriptor().orElseThrow());
 
         assertEquals(
                 user.id(),
@@ -87,7 +82,7 @@ class UserOwnedExaminationPersistenceTest {
         );
         QuizQuestion question = QuizSessionLifecycleServiceTest.question(1, "entity:ukraine");
         QuizSessionCoordinator coordinator = new QuizSessionCoordinator(
-                ignored -> new QuestionSet(List.of(question), Optional.empty()),
+                ignored -> QuestionSet.generated(List.of(question)),
                 new QuizSessionLifecycleService(CLOCK),
                 () -> context.currentUserSession().currentUserIdOr(
                         QuizSessionCoordinator.ANONYMOUS_USER_ID
@@ -95,7 +90,7 @@ class UserOwnedExaminationPersistenceTest {
                 () -> 501L,
                 () -> 601L
         );
-        coordinator.configure(new QuizSessionConfiguration(
+        coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(new QuizSessionConfiguration(
                 QuizMode.EXAMINATION,
                 1,
                 question.options().size(),
@@ -103,7 +98,7 @@ class UserOwnedExaminationPersistenceTest {
                 Set.of(),
                 Set.of(),
                 Set.of()
-        ));
+        )));
 
         coordinator.start();
         assertEquals(
@@ -112,12 +107,7 @@ class UserOwnedExaminationPersistenceTest {
         );
         coordinator.submitAnswer(question.correctAnswerId());
         QuizSession completed = coordinator.complete();
-        context.examResultService().saveExamResult(
-                701L,
-                completed,
-                AssessmentSource.GENERATED,
-                coordinator.assessmentProvenance()
-        );
+        context.examResultService().saveExamResult(701L, completed, coordinator.executionDescriptor().orElseThrow());
 
         assertNull(context.resultRepository().findById(701L).orElseThrow().userId());
     }

@@ -36,7 +36,24 @@ public final class QuestionPresentationMapper {
                     resources.getString("question.instruction.findOrdinaryPassport"),
                     "question.prompt.findOrdinaryPassport"
             );
+            case AUTHORED_MULTIPLE_CHOICE -> authoredQuestion(question);
         };
+    }
+
+    private QuestionPresentation authoredQuestion(QuizQuestion question) {
+        QuizContent.AuthoredPrompt subject = (QuizContent.AuthoredPrompt) question.subject();
+        List<QuestionOptionPresentation> options = question.options().stream()
+                .map(QuizContent.AuthoredOption.class::cast)
+                .map(option -> QuestionOptionPresentation.authored(
+                        option.id(), option.text(), option.media().map(media -> media.location())
+                ))
+                .toList();
+        return new QuestionPresentation(
+                question.id(), question.type(), subject.text(), QuestionLayoutKind.AUTHORED_FLEXIBLE,
+                QuestionSubjectPresentation.authored(
+                        subject.text(), subject.media().map(media -> media.location())
+                ), options
+        );
     }
 
     private QuestionPresentation imageSubjectWithTextOptions(

@@ -109,7 +109,7 @@ The roadmap preserves the established architecture and product scope. Details re
 
 ## 12. Admin and Question Bank — Stage 14
 
-- **Status:** Stage 14A architecture gate, Stage 14B persistence/service foundation, Stage 14C Question Bank plus managed-media backend/UI, Stage 14D Assessment Builder, and Stage 14E Admin UX integration gate completed; authored/hybrid runtime integration is not implemented.
+- **Status:** Stage 14A–14E Admin authoring and Stage 14F.2 authored runtime foundation completed; authored Examination entry and HYBRID execution remain future work.
 - **Goal:** add authored questions, media, assessments, and generated/authored/hybrid execution without coupling runtime quiz state to Admin persistence.
 - **Delivered in Stage 14A:** Admin authorization/service/repository boundaries, authored content/versioning model, source-provider strategy, media ownership, result compatibility, and staged implementation decisions.
 - **Delivered in Stage 14B.1:** checksummed application V3 foundation tables; immutable authored Question/Version/Option, media, and minimal assessment models; persistence-only repository contracts; transactional fresh/V2 upgrade and rollback coverage; unchanged generated quiz and passport-catalogue boundaries.
@@ -119,7 +119,8 @@ The roadmap preserves the established architecture and product scope. Details re
 - **Delivered in Stage 14C.2B:** localized ADMIN-only START entry; Question Bank list/filter/empty/failure states; create and immutable-next-version editor; valid activate/archive transitions with confirmation and archived read-only behavior; question/option managed-image import, link, unlink, preview, and missing-file presentation through Admin services; factory/navigation wiring without global Admin state; and JavaFX authorization/version/media vertical coverage.
 - **Delivered in Stage 14D:** application V7 draft/version/mapping schema; atomic ADMIN-only assessment authoring and publication preflight; immutable published snapshots with exact ordered QuestionVersion references and versioned ordering/randomization/duration/threshold policies; next-draft and terminal archive lifecycle; localized assessment list/builder/published-view JavaFX flow; and unchanged generated quiz/session/result/catalogue boundaries.
 - **Delivered in Stage 14E:** one coherent production-factory ADMIN authoring flow across Question Bank and Assessment Builder; verified Back/fresh-controller behavior, authorization, immutable next-version paths, managed-media errors, active-to-selectable propagation, archived-question exclusion with readable published history, and localized stale-question publication failure; restored normal-list read-only access to archived questions and aligned archived headings/status styling without schema or runtime changes.
-- **Next:** Stage 14F owns authored/hybrid provider and runtime assessment execution integration.
+- **Delivered in Stage 14F.2:** generic source request and authoritative execution descriptor; unchanged generated adapter; read-only latest/historical publication queries with published/draft coexistence; exact authored runtime mapping, managed/catalogue media preflight and deterministic ordering/options; additive answer-safe shared presentation and descriptor-driven summary provenance without migrations or authored entry UI.
+- **Next:** 14F.3 owns authored Examination selection/start/results and duration/pass policies; 14F.4 owns HYBRID composition and V008.
 - **Dependencies:** Stage 13 users/authorization/results and the Stage 12 question-provider/result-provenance boundaries.
 
 ## 13. Windows release — Stage 15

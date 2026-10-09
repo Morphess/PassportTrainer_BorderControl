@@ -61,7 +61,7 @@ class QuizSessionCoordinatorTest {
 
     @Test
     void configuredSessionMovesFromCreatedToActive() {
-        coordinator.configure(configuration(QuizMode.TRAINING));
+        coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration(QuizMode.TRAINING)));
 
         QuizSession session = coordinator.start();
 
@@ -86,7 +86,12 @@ class QuizSessionCoordinatorTest {
             providerCalls.incrementAndGet();
             assertEquals(QuizMode.EXAMINATION, request.mode());
             assertEquals(44L, request.randomSeed());
-            return new QuestionSet(List.of(suppliedQuestion), Optional.of(provenance));
+            return new QuestionSet(List.of(suppliedQuestion),
+                    new ua.passporttrainer.model.QuestionSetExecutionDescriptor(
+                            ua.passporttrainer.model.AssessmentSource.AUTHORED, Optional.of(provenance),
+                            ua.passporttrainer.model.AssessmentExecutionPolicies.generated(),
+                            java.util.Map.of(91L, "question-version:original")
+                    ));
         };
         QuizSessionCoordinator isolated = new QuizSessionCoordinator(
                 provider,
@@ -95,14 +100,11 @@ class QuizSessionCoordinatorTest {
                 () -> 700L,
                 () -> 44L
         );
-        isolated.configure(new QuizSessionConfiguration(
+        isolated.configure(new ua.passporttrainer.model.QuizExecutionConfiguration(
                 QuizMode.EXAMINATION,
-                1,
-                2,
-                Set.of(QuizQuestionType.DOCUMENT_TYPE),
-                Set.of(),
-                Set.of(),
-                Set.of()
+                new ua.passporttrainer.model.PublishedAssessmentExecutionDefinition(
+                        provenance.assessmentId(), provenance.versionId()
+                )
         ));
 
         QuizSession session = isolated.start();
@@ -112,7 +114,8 @@ class QuizSessionCoordinatorTest {
                 () -> assertEquals(700L, session.id()),
                 () -> assertEquals(CLOCK.instant(), session.startedAt()),
                 () -> assertEquals(List.of(suppliedQuestion), session.questions()),
-                () -> assertEquals(Optional.of(provenance), isolated.assessmentProvenance())
+                () -> assertEquals(Optional.of(provenance),
+                        isolated.executionDescriptor().orElseThrow().assessmentProvenance())
         );
     }
 
@@ -123,7 +126,7 @@ class QuizSessionCoordinatorTest {
         AtomicLong requestedUserId = new AtomicLong();
         QuestionSetProvider provider = request -> {
             requestedUserId.set(request.userId());
-            return new QuestionSet(List.of(question(92L)), Optional.empty());
+            return QuestionSet.generated(List.of(question(92L)));
         };
         QuizSessionCoordinator isolated = new QuizSessionCoordinator(
                 provider,
@@ -135,7 +138,7 @@ class QuizSessionCoordinatorTest {
                 () -> 701L,
                 () -> 45L
         );
-        isolated.configure(new QuizSessionConfiguration(
+        isolated.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(new QuizSessionConfiguration(
                 QuizMode.EXAMINATION,
                 1,
                 2,
@@ -143,7 +146,7 @@ class QuizSessionCoordinatorTest {
                 Set.of(),
                 Set.of(),
                 Set.of()
-        ));
+        )));
 
         QuizSession session = isolated.start();
         currentUserId.set(99L);
@@ -161,7 +164,7 @@ class QuizSessionCoordinatorTest {
     void generationFailureRemainsCreatedWithoutPartialState() {
         CountingPassportRepository emptyRepository = new CountingPassportRepository(List.of());
         QuizSessionCoordinator failing = coordinator(emptyRepository, () -> 1L, () -> 2L);
-        failing.configure(configuration(QuizMode.TRAINING));
+        failing.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration(QuizMode.TRAINING)));
 
         QuizGenerationException exception = assertThrows(
                 QuizGenerationException.class,
@@ -272,7 +275,7 @@ class QuizSessionCoordinatorTest {
 
     @Test
     void examinationHidesFeedbackAndScoreUntilValidCompletion() {
-        coordinator.configure(configuration(QuizMode.EXAMINATION));
+        coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration(QuizMode.EXAMINATION)));
         QuizSession active = coordinator.start();
         assertNull(active.completedAt());
 
@@ -340,14 +343,15 @@ class QuizSessionCoordinatorTest {
     @Test
     void abandonClearsGeneratedStateAndRetainsAcceptedConfiguration() {
         QuizSessionConfiguration configuration = configuration(QuizMode.TRAINING);
-        coordinator.configure(configuration);
+        coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration));
         coordinator.start();
         coordinator.submitAnswer(coordinator.currentQuestion().correctAnswerId());
 
         coordinator.abandon();
 
         assertAll(
-                () -> assertEquals(configuration, coordinator.configuration().orElseThrow()),
+                () -> assertEquals(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration),
+                        coordinator.configuration().orElseThrow()),
                 () -> assertEquals(QuizSessionLifecycle.CREATED, coordinator.lifecycle().orElseThrow()),
                 () -> assertTrue(coordinator.session().isEmpty()),
                 () -> assertTrue(coordinator.currentQuestionIndex().isEmpty()),
@@ -387,7 +391,7 @@ class QuizSessionCoordinatorTest {
     }
 
     private QuizSession startTraining() {
-        coordinator.configure(configuration(QuizMode.TRAINING));
+        coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration(QuizMode.TRAINING)));
         return coordinator.start();
     }
 

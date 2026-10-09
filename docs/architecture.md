@@ -2,7 +2,7 @@
 
 ## Мета
 
-Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Read-only manifest/catalogue/review pipelines, catalogue/map/Learning/Training UI, generated Examination runtime, completed-result persistence, local users та Stage 14B.2 Admin database/domain/repository/service foundation реалізовані. Admin workflows/UI, authored/hybrid runtime providers, active-session persistence та Windows packaging залишаються майбутніми етапами.
+Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Read-only catalogue/review tooling, catalogue/map/Learning/Training UI, generated Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14F.2 додає authored runtime foundation; authored Examination entry/time/pass UI, HYBRID execution, active-session persistence та Windows packaging залишаються майбутніми етапами.
 
 ## Шари та дозволені залежності
 
@@ -47,7 +47,7 @@ Model ──► only Java/JDK types (never JavaFX)
 
 ### `PassportTrainerApplication`
 
-JavaFX composition root. Він визначає runtime locations, відкриває й перевіряє read-only `CatalogueApplicationContext`, створює `PassportImageLocator`, `GeneratedQuestionSetProvider`, один application-scoped `QuizSessionCoordinator`, explicit `ApplicationControllerFactory` та `NavigationService`, задає параметри головного `Stage` і відкриває first-run/login. Writable `ApplicationDatabaseContext` передає factory authorization-aware Question Bank/media Admin services разом із JavaFX adapters вибору файла й підтвердження архівації; Assessment/runtime provider wiring не додається. Catalogue context створює `LearningService` і `QuizGenerationService` з того самого `PassportRepository`.
+JavaFX composition root визначає runtime locations, відкриває read-only `CatalogueApplicationContext` і writable `ApplicationDatabaseContext`, створює `PassportImageLocator`, generated/authored providers із `RoutingQuestionSetProvider`, один application-scoped coordinator, explicit controller factory та navigation. Application context owns read-only `PublishedAssessmentQueryService` окремо від authorization-aware Admin services. Existing mode-entry UI лишається generated-only; provider не створює session.
 
 ### `NavigationService`
 
@@ -115,11 +115,13 @@ Map metadata використовує окремий stable `mapRegionId` namesp
 | `QuestionVersion` / `QuestionOption` | Immutable authored version із typed content shape, prompt/optional metadata, optional version-level and option-level `MediaMetadata` IDs, deterministic ordered options і рівно одним correct option. |
 | `MediaMetadata` / `MediaReferenceType` | Metadata для immutable application-managed PNG/JPEG або окремого read-only passport-catalogue reference; managed rows мають size/SHA-256/paired decoded dimensions, а historical version/option links і file зберігаються після archive metadata. |
 | `AssessmentDefinition` / `AssessmentDraftDefinition` / `AssessmentVersion` / `AssessmentState` | Stable assessment aggregate in `DRAFT`/`PUBLISHED`/`ARCHIVED`, one retained editable draft, immutable numbered publication snapshots with exact ordered QuestionVersion references, and versioned ordering/randomization/duration/pass-threshold policies; these are definitions, not runtime sessions. |
-| `QuizQuestionType` | Точний контракт чотирьох підтримуваних стратегій генерації. |
-| `QuizContent` | Sealed typed subject/option contract для country, document і document-type значень зі stable identity та окремим presentation label. |
+| `QuizQuestionType` | Чотири generated strategies та additive `AUTHORED_MULTIPLE_CHOICE`; generated selection використовує лише `generatedTypes()`. |
+| `QuizContent` | Sealed catalogue variants і authored prompt/option variants із text та optional `ResolvedRuntimeMedia`; generated validation не послаблена. |
 | `QuizCandidate` | Повна canonical eligibility projection документа, image, entity, continent memberships, review state, duplicate identity та SHA-256. |
 | `QuizGenerationRequest` | Immutable mode/count/options/type/scope/seed configuration однієї генерації. |
 | `QuizSessionConfiguration` | Immutable accepted mode/count/options/type/scope configuration до додавання technical session identity та seed. |
+| `QuestionSetRequest` / `QuizExecutionConfiguration` | Generic source definition плюс coordinator-owned runtime identity/mode/seed; generated configuration залишається окремим component. |
+| `QuestionSetExecutionDescriptor` | Required source/provenance/policy snapshot та numeric runtime-question → persistent QuestionVersion mapping; per-question mapping не persist-иться. |
 | `QuizSessionLifecycle` | Explicit application state `CREATED`, `ACTIVE` або `COMPLETED`. |
 | `QuizGenerationFailureReason` | Машинно-читані причини invalid request, недостатнього pool або distractors. |
 | `QuizQuestion` | Typed subject, typed options, stable correct-answer ID і семантичні invariants конкретного question type. |
@@ -241,10 +243,10 @@ Controller не будує filesystem paths і не сканує source collecti
 | `LearningService` | `PassportRepository` | Deterministic passive Learning projections лише з `findQuizEligibleCandidates()`, додаткова перевірка `QuizCandidate.usable()`, canonical-document deduplication та entity filtering без session/score/persistence. |
 | `TrainingConfigurationFactory` | немає infrastructure dependencies | Перетворення прийнятих Training controls на immutable `QuizSessionConfiguration` з fixed option count 4 без дублювання generation rules. |
 | `ExaminationConfigurationFactory` | немає infrastructure dependencies | Створює fixed generated Examination configuration: 10 questions, 4 options, all four types, global scope. |
-| `QuestionSetProvider` / `GeneratedQuestionSetProvider` | `QuizGenerationService` у generated implementation | Повертає validated ordered `QuestionSet` з optional assessment provenance без створення runtime session; future authored/hybrid providers залишаються окремими implementations. |
+| `QuestionSetProvider` / generated/authored/routing implementations | Existing generator або read-only publication/media boundaries | Generic `QuestionSetRequest` → validated ordered questions plus required descriptor; no lifecycle ownership, HYBRID explicitly unsupported. |
 | `QuizSessionLifecycleService` | `Clock` | Одноразове приймання stable answer ID, authoritative correctness, заборона duplicate/post-completion answer та завершення лише повністю answered session. |
-| `QuizSessionCoordinator` | `QuestionSetProvider`, `QuizSessionLifecycleService`, current-user/session-ID/seed suppliers | Application-scoped `CREATED → ACTIVE → COMPLETED` state; exactly-once owner capture at start, coordinator-owned session identity/timestamps/answers/progression/completion, mode-safe feedback/score, retained optional provenance, restart та non-persisted abandonment. |
-| `ExamResultService` | `ResultRepository` | Єдина межа запису result: валідовує fully answered completed `EXAMINATION`, перетворює temporary anonymous `0L` на nullable persisted user і передає canonical summary repository-ю. |
+| `QuizSessionCoordinator` | Provider, unchanged lifecycle, identity/seed suppliers | Generic configuration/request; retained authoritative descriptor; unchanged CREATED → ACTIVE → COMPLETED, owner capture, feedback, restart and abandonment. |
+| `ExamResultService` | `ResultRepository` | Sole fully answered completed Examination writer; derives source/provenance from descriptor and maps anonymous `0L` to SQL NULL without schema changes. |
 | `QuizGenerationService` | `PassportRepository`, `Clock`, injectable seeded `RandomGenerator` factory | Незмінні eligibility/scope/question/distractor/randomization/uniqueness rules; один algorithm path повертає questions для generated provider або full session для direct Stage 9 callers. |
 | `AuthenticationService` | `UserRepository`, `PasswordHasher`, `Clock` | Canonical username lookup, generic failure for unknown/wrong/inactive credentials, Argon2id verification та transparent rehash-on-login; повертає password-free principal. |
 | `UserAccountService` | `UserRepository`, `PasswordHasher`, `Clock` | First-run detection, atomic initial `ADMIN`, ordinary `USER`, password-confirmation/account validation, canonical username ownership, DB-generated create, mutable display name та soft deactivation. |
@@ -255,6 +257,7 @@ Controller не будує filesystem paths і не сканує source collecti
 | `AdminMediaService` | `AuthorizationService`, `MediaRepository`, `ManagedMediaStorage`, `ManagedMediaResolver`, `Clock`, ID supplier | Require-ить persisted-active `ADMIN`; імпортує validated managed images під generated ID/path, координує staged file/archived-pending metadata/finalization/activation compensation, read/list/archive-ить metadata та resolve-ить existing managed image з explicit `TRUST_IMMUTABLE_STORAGE` policy для normal Admin preview; controller не визначає final path, media ID або checksum policy. |
 | `StatisticsService` | `ResultRepository` | Виконує один bounded `findByUserId` read, повертає newest-first history і в пам'яті обчислює count/average/best/answered/correct без aggregate persistence. |
 | `CurrentUserResultsService` | `CurrentUserSession`, `AuthorizationService`, `StatisticsService` | Current-account facade: anonymous повертає explicit empty optional без user-ID query, active account отримує лише власний snapshot, inactive account відхиляється до result read. |
+| `PublishedAssessmentQueryService` | Assessment and QuestionVersion repository contracts | Latest launchable publication, exact historical lookup and ordered immutable question references; no authoring/role checks or mutations. |
 | `SettingsService` | `SettingsRepository` | Читання/збереження параметрів без знання способу зберігання. |
 
 `Clock` передається в lifecycle/generation/account/authentication/Admin services, щоб час детерміновано контролювався в тестах. `ApplicationDatabaseContext` owns one JavaFX-independent in-memory `CurrentUserSession`, concrete writable Admin repositories, managed-media storage/resolver і authorization-aware Admin services. Stage 14C.2B передає `AdminQuestionService`/`AdminMediaService` через explicit optional `AdminQuestionBankUiDependencies`; Stage 14D окремо передає лише `AdminAssessmentService` і confirmation boundary через `AdminAssessmentUiDependencies`. Controllers не отримують repositories, JDBC, `ManagedMediaStorage` або `ManagedMediaResolver`. `AuthenticatedUser` містить лише ID/username/display name/role, без password hash. `AccountSessionService` координує existing account/authentication/session boundaries, а `CurrentUserResultsService` — authorized current-account history/statistics без repository access із JavaFX controllers.
@@ -271,7 +274,11 @@ Stage 14C.2A додає JavaFX-independent `ManagedMediaStorage` для decoded 
 
 `ManagedMediaResolver` приймає лише `UPLOADED_FILE`, повторно перевіряє portable relative path, normalized і real-path containment, regular/readable existence та повертає typed `INVALID_METADATA`/`INVALID_REFERENCE`/`MISSING_FILE`/`CHECKSUM_MISMATCH`. Caller явно обирає `TRUST_IMMUTABLE_STORAGE` для normal presentation або `VERIFY_SHA256` для integrity boundary; UI render не rehash-ить автоматично. `PassportImageLocator` і read-only catalogue media залишаються окремими contracts.
 
-Authored models/repositories залишаються чистою межею для майбутнього `AuthoredQuestionSetProvider` або equivalent mapper, який окремо вибере runtime-eligible ACTIVE content і перетворить immutable authored versions у `QuestionSet`. Stage 14C.1/14C.2A/14C.2B не створюють і не підключають provider, не змінюють `QuizSession`/`ResultRepository` і не роблять passport catalogue writable; Question Bank UI лише authoring boundary.
+Stage 14F.2 `AuthoredQuestionSetProvider` читає exact immutable publication через `PublishedAssessmentQueryService`, preflight-ить усі QuestionVersions/media і створює transient authored `QuizQuestion`. Aggregate ARCHIVED блокує new launch; non-ARCHIVED aggregate із publication лишається launchable навіть під час editing next draft. New launch використовує latest publication; historical exact lookup допускає older/archived snapshots. Подальший archive source Question або media не invalidates published references. Admin publication лишається ACTIVE/non-archived-media boundary.
+
+Managed runtime media resolve-иться з `VERIFY_SHA256` один раз на media identity у provision-local cache; catalogue references проходять лише `PassportImageLocator`, без copying. Presentation отримує resolved local URI без rehash на render. Typed failures розрізняють missing metadata/file, containment, checksum, invalid metadata/catalogue reference і unsupported source. Existing Admin publication поки відхиляє catalogue media без catalogue selection boundary; runtime resolution не додає такого authoring workflow.
+
+Authored FIXED зберігає persisted question order. SEEDED_RANDOM shuffle копії використовує `AuthoredOrdering.QUESTIONS = 0x415554485F515354`; option shuffle — `OPTIONS = 0x415554485F4F5054` та persistent QuestionVersion identity. Seed derivation: UTF-8 FNV-1a (`0xcbf29ce484222325`, prime `0x100000001b3`) XOR root/namespace, потім SplitMix64 finalizer (`0xbf58476d1ce4e5b9`, `0x94d049bb133111eb`, shifts 30/27/31). Fisher–Yates використовує `SplittableRandom`. Final numeric question IDs — 1..N; descriptor maps them to persistent versions. Generated seed/algorithm path не змінюється.
 
 `QuizQuestion` вимагає щонайменше два options з унікальними stable IDs, рівно одну correct option та type-specific shape. `QuizSession` перевіряє question/answer identity й correctness; lifecycle забороняє completion до повної відповіді. `ExamResult` зберігає canonical IDs, nullable user, assessment source/provenance, start/completion timestamps і correct/total counts; incorrect count, percentage та duration обчислюються. `AUTHORED`/`HYBRID` results вимагають immutable assessment ID/version.
 
@@ -294,9 +301,9 @@ Generation є all-or-nothing. Некоректний request повертає `I
 
 Passive Learning використовує той самий `PassportRepository.findQuizEligibleCandidates()` boundary та `QuizCandidate.usable()` contract. `LearningService` не читає всі 521 records, не дублює Stage 9 SQL і не розширює eligibility. Для Stage 11C entity selection є окремим компактним eligible-only list: це уникає клонування або зміни Stage 8 map behavior; general catalogue/map продовжують показувати свій повний canonical scope.
 
-Training presentation відокремлена від JavaFX через `QuestionPresentationMapper`, `QuestionPresentation`, typed subject/option projections і `QuestionLayoutKind`. Stable option IDs залишаються internal control identity; `correctAnswerId` не входить до presentation contract. Image-card options мають лише нейтральні labels, а localized document-type names створюються presentation mapper-ом. Required image loading проходить тільки через `PassportImageLocator`; помилка залишає question observable, але блокує submission.
+Generated Training presentation відокремлена від JavaFX через `QuestionPresentationMapper`, `QuestionPresentation`, typed subject/option projections і `QuestionLayoutKind`. Stable option IDs залишаються internal control identity; `correctAnswerId` не входить до presentation contract. Image-card options мають лише нейтральні labels, а localized document-type names створюються mapper-ом. Generated image loading проходить тільки через `PassportImageLocator`; помилка блокує submission.
 
-Цей presentation contract спільний для Training та Examination: він не містить `correctAnswerId`, а neutral image labels не залежать від mode. Generic authored question content може пізніше розширити mapper/layout contract без зміни session lifecycle або controller-source boundary.
+Shared presentation не містить `correctAnswerId` або explanation до submission. `AUTHORED_FLEXIBLE` підтримує text prompt та independently optional prompt/option image URIs, не показує persistence IDs/paths і scroll-иться лише для authored content. Generated layouts лишаються незмінними. Duration/pass policies зберігаються у descriptor без enforcement у 14F.2; це scope 14F.3.
 
 ## Типовий потік виклику
 
@@ -336,7 +343,7 @@ Runtime composition:
 3. `CatalogueApplicationContext.openReadOnly` окремо створює read-only `SQLiteConnectionProvider` і перевіряє catalogue migration version/integrity;
 4. catalogue context створює три read-only SQLite repositories та catalogue/Learning/generation services;
 5. `PassportTrainerApplication` створює image locator, lifecycle service, application-scoped coordinator, `AdminQuestionBankUiDependencies`, `AdminAssessmentUiDependencies` і controller factory, потім обирає first-run setup для empty user store або login;
-6. composition root обгортає generator у `GeneratedQuestionSetProvider` та inject-ить coordinator-у current-user supplier із `ApplicationDatabaseContext`; coordinator, а не provider, створює runtime session;
+6. composition root routes explicit source definitions to generated/authored providers and injects coordinator-owned identity/seed; generated adaptation delegates the unchanged generator, while coordinator alone creates the session;
 7. factory окремо валідовує map resources, constructor-injects account/session/result/Admin services та presentation mappers у supported controllers, а `NavigationService` передає factory кожному `FXMLLoader`;
 8. first-run, login, registration, START, My Results, Question Bank/editor, Assessment Builder/version view, logout/switch та всі mode transitions використовують лише `NavigationService`; controllers не створюють concrete persistence.
 
@@ -362,7 +369,7 @@ Stage 14E підтверджує `NavigationService`-owned START/list/editor/bui
 ## Що навмисно не реалізовано
 
 - persistent settings та active quiz-session persistence;
-- authored/hybrid providers and authored assessment execution;
+- authored Examination selection/start and duration/pass UX (14F.3); HYBRID provider/composition and V008 (14F.4);
 - explicit permissions matrix, global/Admin analytics dashboard та rankings/comparisons.
 
 Ці компоненти додаються окремими етапами без порушення зафіксованого напрямку залежностей.

@@ -41,9 +41,7 @@ class ExamResultServiceTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> resultService.saveExamResult(
-                        10, training, AssessmentSource.GENERATED, Optional.empty()
-                )
+                () -> resultService.saveExamResult(10, training, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
         );
         assertNull(repository.savedResult);
     }
@@ -56,7 +54,11 @@ class ExamResultServiceTest {
         );
 
         ExamResult result = resultService.saveExamResult(
-                10, examination, AssessmentSource.AUTHORED, Optional.of(provenance)
+                10, examination, new ua.passporttrainer.model.QuestionSetExecutionDescriptor(
+                        AssessmentSource.AUTHORED, Optional.of(provenance),
+                        ua.passporttrainer.model.AssessmentExecutionPolicies.generated(),
+                        java.util.Map.of(1L, "qv:1")
+                )
         );
 
         assertAll(
@@ -78,9 +80,7 @@ class ExamResultServiceTest {
                 QuizMode.EXAMINATION, true, QuizSessionCoordinator.ANONYMOUS_USER_ID
         );
 
-        ExamResult result = resultService.saveExamResult(
-                10, examination, AssessmentSource.GENERATED, Optional.empty()
-        );
+        ExamResult result = resultService.saveExamResult(10, examination, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated());
 
         assertAll(
                 () -> assertNull(result.userId()),
@@ -98,9 +98,7 @@ class ExamResultServiceTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> resultService.saveExamResult(
-                        10, examination, AssessmentSource.GENERATED, Optional.empty()
-                )
+                () -> resultService.saveExamResult(10, examination, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
         );
         assertNull(repository.savedResult);
     }
@@ -114,9 +112,7 @@ class ExamResultServiceTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> resultService.saveExamResult(
-                        10, examination, AssessmentSource.GENERATED, Optional.empty()
-                )
+                () -> resultService.saveExamResult(10, examination, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
         );
         assertNull(repository.savedResult);
     }

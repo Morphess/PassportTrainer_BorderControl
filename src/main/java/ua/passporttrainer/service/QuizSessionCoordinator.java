@@ -6,13 +6,15 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.function.LongSupplier;
 
-import ua.passporttrainer.model.AssessmentProvenance;
+import ua.passporttrainer.model.GeneratedExecutionDefinition;
+import ua.passporttrainer.model.PublishedAssessmentExecutionDefinition;
+import ua.passporttrainer.model.QuestionSetExecutionDescriptor;
+import ua.passporttrainer.model.QuestionSetRequest;
+import ua.passporttrainer.model.QuizExecutionConfiguration;
 import ua.passporttrainer.model.QuizAnswer;
-import ua.passporttrainer.model.QuizGenerationRequest;
 import ua.passporttrainer.model.QuestionSet;
 import ua.passporttrainer.model.QuizQuestion;
 import ua.passporttrainer.model.QuizSession;
-import ua.passporttrainer.model.QuizSessionConfiguration;
 import ua.passporttrainer.model.QuizSessionLifecycle;
 
 /** Owns the single in-memory quiz session configured by the application. */
@@ -27,12 +29,12 @@ public final class QuizSessionCoordinator {
     private final LongSupplier sessionIdSupplier;
     private final LongSupplier randomSeedSupplier;
 
-    private QuizSessionConfiguration configuration;
+    private QuizExecutionConfiguration configuration;
     private QuizSessionLifecycle lifecycle;
     private QuizSession session;
     private int currentQuestionIndex = -1;
     private Long randomSeed;
-    private AssessmentProvenance assessmentProvenance;
+    private QuestionSetExecutionDescriptor executionDescriptor;
 
     public QuizSessionCoordinator(
             QuestionSetProvider questionSetProvider,
@@ -48,13 +50,13 @@ public final class QuizSessionCoordinator {
         this.randomSeedSupplier = Objects.requireNonNull(randomSeedSupplier, "randomSeedSupplier");
     }
 
-    public void configure(QuizSessionConfiguration acceptedConfiguration) {
+    public void configure(QuizExecutionConfiguration acceptedConfiguration) {
         Objects.requireNonNull(acceptedConfiguration, "acceptedConfiguration");
         if (lifecycle == QuizSessionLifecycle.ACTIVE) {
             throw new IllegalStateException("Cannot replace configuration during an active session");
         }
         configuration = acceptedConfiguration;
-        clearGeneratedSession();
+        clearSession();
         lifecycle = QuizSessionLifecycle.CREATED;
     }
 
@@ -66,17 +68,8 @@ public final class QuizSessionCoordinator {
         }
         long sessionId = sessionIdSupplier.getAsLong();
         long seed = randomSeedSupplier.getAsLong();
-        QuizGenerationRequest request = new QuizGenerationRequest(
-                sessionId,
-                userId,
-                configuration.mode(),
-                configuration.questionCount(),
-                configuration.optionCount(),
-                configuration.allowedQuestionTypes(),
-                configuration.continentIds(),
-                configuration.entityIds(),
-                configuration.documentTypes(),
-                seed
+        QuestionSetRequest request = new QuestionSetRequest(
+                sessionId, userId, configuration.mode(), seed, configuration.executionDefinition()
         );
 
         QuestionSet questionSet = questionSetProvider.provide(request);
@@ -90,7 +83,7 @@ public final class QuizSessionCoordinator {
         session = started;
         currentQuestionIndex = 0;
         randomSeed = seed;
-        assessmentProvenance = questionSet.assessmentProvenance().orElse(null);
+        executionDescriptor = questionSet.executionDescriptor();
         lifecycle = QuizSessionLifecycle.ACTIVE;
         return started;
     }
@@ -150,15 +143,15 @@ public final class QuizSessionCoordinator {
 
     public QuizSession restart() {
         if (session == null || lifecycle == QuizSessionLifecycle.CREATED) {
-            throw new IllegalStateException("There is no generated session to restart");
+            throw new IllegalStateException("There is no session to restart");
         }
-        clearGeneratedSession();
+        clearSession();
         lifecycle = QuizSessionLifecycle.CREATED;
         return start();
     }
 
     public void abandon() {
-        clearGeneratedSession();
+        clearSession();
         lifecycle = configuration == null ? null : QuizSessionLifecycle.CREATED;
     }
 
@@ -169,7 +162,7 @@ public final class QuizSessionCoordinator {
 
     public QuizSessionProgress progress() {
         if (session == null || lifecycle == QuizSessionLifecycle.CREATED) {
-            throw new IllegalStateException("No generated session is available");
+            throw new IllegalStateException("No session is available");
         }
         int answeredCount = session.answers().size();
         int remainingCount = session.questions().size() - answeredCount;
@@ -202,7 +195,7 @@ public final class QuizSessionCoordinator {
         return OptionalInt.of(score);
     }
 
-    public Optional<QuizSessionConfiguration> configuration() {
+    public Optional<QuizExecutionConfiguration> configuration() {
         return Optional.ofNullable(configuration);
     }
 
@@ -222,8 +215,8 @@ public final class QuizSessionCoordinator {
         return randomSeed == null ? OptionalLong.empty() : OptionalLong.of(randomSeed);
     }
 
-    public Optional<AssessmentProvenance> assessmentProvenance() {
-        return Optional.ofNullable(assessmentProvenance);
+    public Optional<QuestionSetExecutionDescriptor> executionDescriptor() {
+        return Optional.ofNullable(executionDescriptor);
     }
 
     private QuizSession requireActiveSession() {
@@ -237,20 +230,32 @@ public final class QuizSessionCoordinator {
         }
     }
 
-    private void clearGeneratedSession() {
+    private void clearSession() {
         session = null;
         currentQuestionIndex = -1;
         randomSeed = null;
-        assessmentProvenance = null;
+        executionDescriptor = null;
     }
 
     private static void validateQuestionSet(
             QuestionSet questionSet,
-            QuizGenerationRequest request
+            QuestionSetRequest request
     ) {
         Objects.requireNonNull(questionSet, "questionSet");
-        if (questionSet.questions().size() != request.questionCount()) {
+        QuestionSetExecutionDescriptor descriptor = questionSet.executionDescriptor();
+        if (descriptor.source() != request.executionDefinition().source()) {
+            throw new IllegalStateException("Question provider returned an incompatible source");
+        }
+        if (request.executionDefinition() instanceof GeneratedExecutionDefinition generated
+                && questionSet.questions().size() != generated.configuration().questionCount()) {
             throw new IllegalStateException("Question provider returned an incompatible set");
+        }
+        if (request.executionDefinition() instanceof PublishedAssessmentExecutionDefinition published) {
+            var provenance = descriptor.assessmentProvenance().orElseThrow();
+            if (!provenance.assessmentId().equals(published.assessmentId())
+                    || !provenance.versionId().equals(published.versionId())) {
+                throw new IllegalStateException("Question provider returned a different publication");
+            }
         }
     }
 }

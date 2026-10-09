@@ -17,7 +17,7 @@ public final class ExaminationConfigurationFactory {
                 QuizMode.EXAMINATION,
                 QUESTION_COUNT,
                 OPTION_COUNT,
-                Set.of(QuizQuestionType.values()),
+                QuizQuestionType.generatedTypes(),
                 Set.of(),
                 Set.of(),
                 Set.of()

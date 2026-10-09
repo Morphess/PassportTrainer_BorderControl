@@ -7,7 +7,7 @@ import java.util.Set;
 
 import ua.passporttrainer.model.QuizQuestionType;
 
-/** JavaFX-independent, answer-safe presentation of one generated question. */
+/** JavaFX-independent, answer-safe presentation without grading or persistence identities. */
 public record QuestionPresentation(
         long questionId,
         QuizQuestionType type,
@@ -32,13 +32,24 @@ public record QuestionPresentation(
                 throw new IllegalArgumentException("option IDs must be unique: " + option.optionId());
             }
         }
-        boolean imageSubject = layout == QuestionLayoutKind.IMAGE_SUBJECT_TEXT_OPTIONS;
-        if (subject.imageSubject() != imageSubject) {
-            throw new IllegalArgumentException("subject does not match question layout");
-        }
-        boolean imageOptions = layout == QuestionLayoutKind.TEXT_SUBJECT_IMAGE_OPTIONS;
-        if (options.stream().anyMatch(option -> option.imageOption() != imageOptions)) {
-            throw new IllegalArgumentException("options do not match question layout");
+        if (layout == QuestionLayoutKind.AUTHORED_FLEXIBLE) {
+            if (type != QuizQuestionType.AUTHORED_MULTIPLE_CHOICE
+                    || !subject.imageRelativePath().isBlank()
+                    || options.stream().anyMatch(option -> !option.imageRelativePath().isBlank())) {
+                throw new IllegalArgumentException("Authored layout requires authored resolved content");
+            }
+        } else {
+            boolean imageSubject = layout == QuestionLayoutKind.IMAGE_SUBJECT_TEXT_OPTIONS;
+            if (type == QuizQuestionType.AUTHORED_MULTIPLE_CHOICE
+                    || subject.mediaLocation().isPresent()
+                    || subject.imageSubject() != imageSubject) {
+                throw new IllegalArgumentException("subject does not match generated question layout");
+            }
+            boolean imageOptions = layout == QuestionLayoutKind.TEXT_SUBJECT_IMAGE_OPTIONS;
+            if (options.stream().anyMatch(option -> option.mediaLocation().isPresent()
+                    || option.imageOption() != imageOptions)) {
+                throw new IllegalArgumentException("options do not match generated question layout");
+            }
         }
     }
 

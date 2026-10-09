@@ -573,6 +573,7 @@ class QuizGenerationServiceTest {
                     .filter(document -> document.id().equals(question.correctAnswerId()))
                     .findFirst()
                     .orElseThrow();
+            case AUTHORED_MULTIPLE_CHOICE -> throw new AssertionError("Generator returned authored content");
         };
     }
 

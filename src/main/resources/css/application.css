@@ -329,6 +329,8 @@
     -fx-padding: 9px 10px;
 }
 
+.question-scroll,
+.question-scroll > .viewport,
 .question-editor-scroll,
 .question-editor-scroll > .viewport {
     -fx-background-color: transparent;

@@ -10,12 +10,15 @@ import java.util.ResourceBundle;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -23,7 +26,6 @@ import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
-import ua.passporttrainer.presentation.QuestionLayoutKind;
 import ua.passporttrainer.presentation.QuestionOptionPresentation;
 import ua.passporttrainer.presentation.QuestionPresentation;
 import ua.passporttrainer.presentation.QuestionPresentationMapper;
@@ -51,6 +53,9 @@ public final class QuestionController {
     private int pendingImages;
     private long imageLoadVersion;
     private QuizMode mode;
+
+    @FXML
+    private BorderPane questionRoot;
 
     @FXML
     private Label progressLabel;
@@ -236,12 +241,52 @@ public final class QuestionController {
                         : modeKey("next")
         ));
 
-        if (presentation.layout() == QuestionLayoutKind.IMAGE_SUBJECT_TEXT_OPTIONS) {
-            showImageSubjectQuestion(presentation);
-        } else {
-            showImageOptionQuestion(presentation);
+        switch (presentation.layout()) {
+            case IMAGE_SUBJECT_TEXT_OPTIONS -> showImageSubjectQuestion(presentation);
+            case TEXT_SUBJECT_IMAGE_OPTIONS -> showImageOptionQuestion(presentation);
+            case AUTHORED_FLEXIBLE -> showAuthoredQuestion(presentation);
         }
         updateSubmitState();
+    }
+
+    private void showAuthoredQuestion(QuestionPresentation presentation) {
+        if (!(questionRoot.getCenter() instanceof ScrollPane)) {
+            var content = questionRoot.getCenter();
+            questionRoot.setCenter(null);
+            ScrollPane scrolling = new ScrollPane(content);
+            scrolling.setFitToWidth(true);
+            scrolling.getStyleClass().add("question-scroll");
+            BorderPane.setMargin(scrolling, BorderPane.getMargin(content));
+            questionRoot.setCenter(scrolling);
+        }
+        setVisible(subjectTextLabel, false);
+        setVisible(subjectImagePane, presentation.subject().mediaLocation().isPresent());
+        setVisible(textOptionsBox, true);
+        setVisible(imageOptionsGrid, false);
+        presentation.subject().mediaLocation().ifPresent(location ->
+                loadImage(subjectImageView, subjectLoadingIndicator, location, imageLoadVersion));
+        for (QuestionOptionPresentation option : presentation.options()) {
+            ToggleButton control = new ToggleButton(option.label());
+            configureOptionControl(control, option);
+            control.setMaxWidth(Double.MAX_VALUE);
+            control.setWrapText(true);
+            option.mediaLocation().ifPresent(location -> {
+                ImageView image = new ImageView();
+                image.setFitWidth(190.0);
+                image.setFitHeight(135.0);
+                image.setPreserveRatio(true);
+                image.setSmooth(true);
+                image.setAccessibleText(option.label());
+                ProgressIndicator loading = new ProgressIndicator();
+                loading.setMaxSize(40.0, 40.0);
+                StackPane pane = new StackPane(image, loading);
+                pane.getStyleClass().add("question-option-image");
+                control.setGraphic(pane);
+                control.setContentDisplay(ContentDisplay.TOP);
+                loadImage(image, loading, location, imageLoadVersion);
+            });
+            textOptionsBox.getChildren().add(control);
+        }
     }
 
     private void showImageSubjectQuestion(QuestionPresentation presentation) {
@@ -316,18 +361,24 @@ public final class QuestionController {
             String imageRelativePath,
             long version
     ) {
-        pendingImages++;
-        loadingIndicator.progressProperty().unbind();
-        loadingIndicator.setProgress(ProgressIndicator.INDETERMINATE_PROGRESS);
-        loadingIndicator.setVisible(true);
-
         URI location;
         try {
             location = imageLocator.locate(imageRelativePath);
         } catch (RuntimeException failure) {
+            pendingImages++;
             settleImage(version, loadingIndicator, true);
             return;
         }
+        loadImage(imageView, loadingIndicator, location, version);
+    }
+
+    private void loadImage(
+            ImageView imageView, ProgressIndicator loadingIndicator, URI location, long version
+    ) {
+        pendingImages++;
+        loadingIndicator.progressProperty().unbind();
+        loadingIndicator.setProgress(ProgressIndicator.INDETERMINATE_PROGRESS);
+        loadingIndicator.setVisible(true);
 
         Image image = new Image(location.toString(), true);
         imageView.setImage(image);

@@ -7,7 +7,6 @@ import java.util.ResourceBundle;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import ua.passporttrainer.model.AssessmentSource;
 import ua.passporttrainer.model.QuizSession;
 import ua.passporttrainer.model.QuizSessionLifecycle;
 import ua.passporttrainer.navigation.NavigationService;
@@ -101,8 +100,7 @@ public final class ExaminationResultController {
             examResultService.saveExamResult(
                     completedSession.id(),
                     completedSession,
-                    AssessmentSource.GENERATED,
-                    sessionCoordinator.assessmentProvenance()
+                    sessionCoordinator.executionDescriptor().orElseThrow()
             );
             showPersistenceState("examination.result.saveSuccess", false);
             retrySaveButton.setVisible(false);

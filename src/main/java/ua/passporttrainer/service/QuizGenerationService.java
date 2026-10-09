@@ -221,6 +221,10 @@ public final class QuizGenerationService {
             case FIND_ORDINARY_PASSPORT -> findOrdinaryPassport(
                     questionId, blueprint.candidate(), candidates, request, random
             );
+            case AUTHORED_MULTIPLE_CHOICE -> throw failure(
+                    QuizGenerationFailureReason.INVALID_REQUEST,
+                    "Authored content is not a generated strategy", request, 0, blueprint.type()
+            );
         };
     }
 
@@ -427,6 +431,13 @@ public final class QuizGenerationService {
                     request,
                     0,
                     null
+            );
+        }
+        if (request.allowedQuestionTypes().contains(QuizQuestionType.AUTHORED_MULTIPLE_CHOICE)) {
+            throw failure(
+                    QuizGenerationFailureReason.INVALID_REQUEST,
+                    "Authored content is not a generated strategy", request, 0,
+                    QuizQuestionType.AUTHORED_MULTIPLE_CHOICE
             );
         }
         if (request.allowedQuestionTypes().contains(QuizQuestionType.DOCUMENT_TYPE)

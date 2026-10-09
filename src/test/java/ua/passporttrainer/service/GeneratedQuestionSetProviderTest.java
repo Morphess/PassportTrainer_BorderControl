@@ -41,12 +41,23 @@ class GeneratedQuestionSetProviderTest {
                 77L
         );
 
-        QuestionSet questionSet = provider.provide(request);
+        QuestionSet questionSet = provider.provide(new ua.passporttrainer.model.QuestionSetRequest(
+                request.sessionId(), request.userId(), request.mode(), request.randomSeed(),
+                new ua.passporttrainer.model.GeneratedExecutionDefinition(
+                        new ua.passporttrainer.model.QuizSessionConfiguration(
+                                request.mode(), request.questionCount(), request.optionCount(),
+                                request.allowedQuestionTypes(), request.continentIds(),
+                                request.entityIds(), request.documentTypes()
+                        )
+                )
+        ));
 
         assertEquals(1, repository.readCount);
         assertEquals(1, questionSet.questions().size());
         assertEquals(2, questionSet.questions().getFirst().options().size());
-        assertTrue(questionSet.assessmentProvenance().isEmpty());
+        assertEquals(ua.passporttrainer.model.AssessmentSource.GENERATED,
+                questionSet.executionDescriptor().source());
+        assertTrue(questionSet.executionDescriptor().assessmentProvenance().isEmpty());
     }
 
     private static final class CountingRepository implements PassportRepository {

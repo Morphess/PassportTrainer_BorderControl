@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** A validated multiple-choice question using stable catalogue identities. */
+/** A validated runtime multiple-choice question; authored and generated invariants are separate. */
 public record QuizQuestion(
         long id,
         QuizQuestionType type,
@@ -52,6 +52,10 @@ public record QuizQuestion(
             case DOCUMENT_TYPE -> validateDocumentType(subject, options, correctAnswerId);
             case FIND_ORDINARY_PASSPORT ->
                     validateFindOrdinaryPassport(subject, options, correctAnswerId);
+            case AUTHORED_MULTIPLE_CHOICE -> {
+                requireSubject(subject, QuizContent.AuthoredPrompt.class, type.name());
+                requireOptions(options, QuizContent.AuthoredOption.class, type.name());
+            }
         }
     }
 

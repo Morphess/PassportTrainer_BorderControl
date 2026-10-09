@@ -47,8 +47,8 @@ class ExaminationProductionReadinessTest {
         QuizSessionConfiguration configuration = new ExaminationConfigurationFactory().create();
         QuizSessionCoordinator firstCoordinator = coordinator(context, 800L);
         QuizSessionCoordinator secondCoordinator = coordinator(context, 801L);
-        firstCoordinator.configure(configuration);
-        secondCoordinator.configure(configuration);
+        firstCoordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration));
+        secondCoordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(configuration));
 
         QuizSession first = firstCoordinator.start();
         QuizSession second = secondCoordinator.start();
@@ -68,12 +68,7 @@ class ExaminationProductionReadinessTest {
         ApplicationDatabaseContext applicationDatabase = ApplicationDatabaseContext.open(
                 temporaryDirectory.resolve("application.sqlite")
         );
-        ExamResult saved = applicationDatabase.examResultService().saveExamResult(
-                completed.id(),
-                completed,
-                AssessmentSource.GENERATED,
-                firstCoordinator.assessmentProvenance()
-        );
+        ExamResult saved = applicationDatabase.examResultService().saveExamResult(completed.id(), completed, firstCoordinator.executionDescriptor().orElseThrow());
         ExamResult reloaded = applicationDatabase.resultRepository()
                 .findById(saved.id())
                 .orElseThrow();
@@ -83,7 +78,7 @@ class ExaminationProductionReadinessTest {
                 () -> assertEquals(10, configuration.questionCount()),
                 () -> assertEquals(4, configuration.optionCount()),
                 () -> assertEquals(
-                        Set.of(QuizQuestionType.values()),
+                        QuizQuestionType.generatedTypes(),
                         configuration.allowedQuestionTypes()
                 ),
                 () -> assertTrue(configuration.continentIds().isEmpty()),

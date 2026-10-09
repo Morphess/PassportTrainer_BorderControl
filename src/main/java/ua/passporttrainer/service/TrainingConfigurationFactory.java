@@ -1,6 +1,5 @@
 package ua.passporttrainer.service;
 
-import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -18,7 +17,7 @@ public final class TrainingConfigurationFactory {
     public QuizSessionConfiguration defaultConfiguration() {
         return create(
                 DEFAULT_QUESTION_COUNT,
-                EnumSet.allOf(QuizQuestionType.class),
+                QuizQuestionType.generatedTypes(),
                 Optional.empty()
         );
     }
@@ -35,6 +34,9 @@ public final class TrainingConfigurationFactory {
         }
         if (questionTypes.isEmpty()) {
             throw new IllegalArgumentException("questionTypes must not be empty");
+        }
+        if (questionTypes.contains(QuizQuestionType.AUTHORED_MULTIPLE_CHOICE)) {
+            throw new IllegalArgumentException("Authored questions are not generated Training types");
         }
         entityId.ifPresent(id -> {
             if (id.isBlank()) {

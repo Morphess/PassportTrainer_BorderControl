@@ -36,6 +36,7 @@ import ua.passporttrainer.service.AuthenticationService;
 import ua.passporttrainer.service.AuthorizationService;
 import ua.passporttrainer.service.CurrentUserResultsService;
 import ua.passporttrainer.service.ExamResultService;
+import ua.passporttrainer.service.PublishedAssessmentQueryService;
 import ua.passporttrainer.service.QuestionValidationService;
 import ua.passporttrainer.service.StatisticsService;
 import ua.passporttrainer.service.UserAccountService;
@@ -63,6 +64,7 @@ public final class ApplicationDatabaseContext {
     private final AdminAssessmentService adminAssessmentService;
     private final AdminMediaService adminMediaService;
     private final ManagedMediaResolver managedMediaResolver;
+    private final PublishedAssessmentQueryService publishedAssessmentQueryService;
 
     private ApplicationDatabaseContext(
             ResultRepository resultRepository,
@@ -125,6 +127,9 @@ public final class ApplicationDatabaseContext {
         adminMediaService = new AdminMediaService(
                 authorizationService, mediaRepository, managedMediaStorage,
                 managedMediaResolver, clock, idSupplier
+        );
+        publishedAssessmentQueryService = new PublishedAssessmentQueryService(
+                assessmentRepository, questionVersionRepository
         );
     }
 
@@ -240,6 +245,10 @@ public final class ApplicationDatabaseContext {
 
     public ManagedMediaResolver managedMediaResolver() {
         return managedMediaResolver;
+    }
+
+    public PublishedAssessmentQueryService publishedAssessmentQueryService() {
+        return publishedAssessmentQueryService;
     }
 
 }

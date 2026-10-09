@@ -15,6 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
+import ua.passporttrainer.model.QuizExecutionConfiguration;
 import ua.passporttrainer.model.QuizQuestionType;
 import ua.passporttrainer.model.QuizSessionConfiguration;
 import ua.passporttrainer.navigation.NavigationService;
@@ -159,7 +160,7 @@ public final class TrainingConfigurationController {
             return;
         }
 
-        sessionCoordinator.configure(configuration);
+        sessionCoordinator.configure(QuizExecutionConfiguration.generated(configuration));
         try {
             sessionCoordinator.start();
         } catch (QuizGenerationException failure) {

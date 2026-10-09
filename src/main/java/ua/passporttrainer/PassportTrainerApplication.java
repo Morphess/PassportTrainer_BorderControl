@@ -25,6 +25,8 @@ import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.runtime.ApplicationLocations;
 import ua.passporttrainer.service.GeneratedQuestionSetProvider;
+import ua.passporttrainer.service.AuthoredQuestionSetProvider;
+import ua.passporttrainer.service.RoutingQuestionSetProvider;
 import ua.passporttrainer.service.QuizSessionCoordinator;
 import ua.passporttrainer.service.QuizSessionLifecycleService;
 
@@ -52,7 +54,14 @@ public final class PassportTrainerApplication extends Application {
             AtomicLong sessionIds = new AtomicLong(System.currentTimeMillis());
             SplittableRandom sessionSeeds = new SplittableRandom();
             QuizSessionCoordinator sessionCoordinator = new QuizSessionCoordinator(
-                    new GeneratedQuestionSetProvider(catalogueContext.quizGenerationService()),
+                    new RoutingQuestionSetProvider(
+                            new GeneratedQuestionSetProvider(catalogueContext.quizGenerationService()),
+                            new AuthoredQuestionSetProvider(
+                                    applicationDatabaseContext.publishedAssessmentQueryService(),
+                                    applicationDatabaseContext.mediaRepository(),
+                                    applicationDatabaseContext.managedMediaResolver(), imageLocator
+                            )
+                    ),
                     new QuizSessionLifecycleService(sessionClock),
                     () -> applicationDatabaseContext.currentUserSession().currentUserIdOr(
                             QuizSessionCoordinator.ANONYMOUS_USER_ID

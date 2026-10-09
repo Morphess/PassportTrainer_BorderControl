@@ -1,12 +1,15 @@
 package ua.passporttrainer.model;
 
 import java.util.Objects;
+import java.util.Optional;
 
-/** Stable subject or answer content carried by a generated quiz question. */
+/** Typed subject or answer content; catalogue and authored shapes remain distinct. */
 public sealed interface QuizContent permits
         QuizContent.Country,
         QuizContent.Document,
-        QuizContent.DocumentTypeValue {
+        QuizContent.DocumentTypeValue,
+        QuizContent.AuthoredPrompt,
+        QuizContent.AuthoredOption {
 
     String id();
 
@@ -52,6 +55,24 @@ public sealed interface QuizContent permits
         @Override
         public String id() {
             return documentType.name();
+        }
+    }
+
+    record AuthoredPrompt(String id, String text, Optional<ResolvedRuntimeMedia> media)
+            implements QuizContent {
+        public AuthoredPrompt {
+            id = requireText(id, "id");
+            text = requireText(text, "text");
+            media = Objects.requireNonNull(media, "media");
+        }
+    }
+
+    record AuthoredOption(String id, String text, Optional<ResolvedRuntimeMedia> media)
+            implements QuizContent {
+        public AuthoredOption {
+            id = requireText(id, "id");
+            text = requireText(text, "text");
+            media = Objects.requireNonNull(media, "media");
         }
     }
 

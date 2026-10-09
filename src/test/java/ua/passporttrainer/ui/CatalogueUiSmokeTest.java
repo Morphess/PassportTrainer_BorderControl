@@ -173,6 +173,111 @@ class CatalogueUiSmokeTest {
     }
 
     @Test
+    void authoredFoundationRendersTextAndSimultaneousMediaWithoutExaminationDisclosure() throws Exception {
+        Path fixtureRoot = temporaryDirectory.resolve("authored-runtime");
+        var application = ua.passporttrainer.service.AuthoredRuntimeTestSupport.open(fixtureRoot);
+        var media = application.adminMediaService().importImage(
+                ua.passporttrainer.service.AuthoredRuntimeTestSupport.image(fixtureRoot.resolve("source.png"))
+        );
+        var text = ua.passporttrainer.service.AuthoredRuntimeTestSupport.question(
+                application, "Authored text prompt", AuthoredQuestionType.THEORETICAL,
+                Optional.empty(), Optional.empty()
+        );
+        var image = ua.passporttrainer.service.AuthoredRuntimeTestSupport.question(
+                application, "Authored image prompt", AuthoredQuestionType.IMAGE_BASED,
+                Optional.of(media.mediaId()), Optional.of(media.mediaId())
+        );
+        var version = ua.passporttrainer.service.AuthoredRuntimeTestSupport.publish(
+                application, List.of(text, image)
+        );
+        Path cataloguePath = fixtureRoot.resolve("catalogue.sqlite");
+        CatalogueTestSupport.importCatalogue(cataloguePath);
+        var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
+        var locator = new FileSystemPassportImageLocator(fixtureRoot);
+        var provider = new ua.passporttrainer.service.RoutingQuestionSetProvider(
+                new GeneratedQuestionSetProvider(catalogue.quizGenerationService()),
+                new ua.passporttrainer.service.AuthoredQuestionSetProvider(
+                        application.publishedAssessmentQueryService(), application.mediaRepository(),
+                        application.managedMediaResolver(), locator
+                )
+        );
+        var coordinator = new QuizSessionCoordinator(
+                provider, new QuizSessionLifecycleService(Clock.systemUTC()), () -> 0L, () -> 800L, () -> 25L
+        );
+        coordinator.configure(new ua.passporttrainer.model.QuizExecutionConfiguration(
+                QuizMode.EXAMINATION, new ua.passporttrainer.model.PublishedAssessmentExecutionDefinition(
+                        version.assessmentId(), version.versionId()
+                )
+        ));
+        coordinator.start(); // Foundation fixture only: no authored selection or start UI.
+        AtomicReference<Stage> stageReference = new AtomicReference<>();
+        AtomicReference<Parent> rootReference = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Stage stage = new Stage();
+                stageReference.set(stage);
+                var factory = ApplicationControllerFactory.available(
+                        catalogue, coordinator, application.examResultService(), application.accountSessionService(),
+                        application.currentUserResultsService(), Optional.empty(), Optional.empty(),
+                        locator, mode -> true, RESOURCES
+                );
+                var navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.QUESTION);
+                stage.setWidth(900);
+                stage.setHeight(720);
+                stage.show();
+                Parent root = stage.getScene().getRoot();
+                rootReference.set(root);
+                assertEquals("Authored text prompt\nChoose one answer",
+                        control(root, "#promptLabel", Label.class).getText());
+                assertFalse(control(root, "#subjectImagePane", StackPane.class).isVisible());
+                assertEquals(4, questionOptions(root).size());
+                assertTrue(questionOptions(root).stream().allMatch(option -> option.getGraphic() == null));
+                assertFalse(control(root, "#feedbackLabel", Label.class).isVisible());
+                selectQuestionOption(root, coordinator.currentQuestion().correctAnswerId());
+                control(root, "#submitButton", Button.class).fire();
+                assertFalse(control(root, "#feedbackLabel", Label.class).isVisible());
+                control(root, "#nextButton", Button.class).fire();
+                assertEquals("Authored image prompt\nChoose one answer",
+                        control(root, "#promptLabel", Label.class).getText());
+            });
+            awaitFxCondition(() -> rootReference.get().lookupAll(".question-option").size() == 4
+                    && !control(rootReference.get(), "#subjectLoadingIndicator",
+                            javafx.scene.control.ProgressIndicator.class).isVisible()
+                    && rootReference.get().lookupAll(".question-option-image").stream()
+                            .flatMap(node -> ((StackPane) node).getChildren().stream())
+                            .filter(javafx.scene.control.ProgressIndicator.class::isInstance)
+                            .noneMatch(javafx.scene.Node::isVisible));
+            onFxThread(() -> {
+                Parent root = rootReference.get();
+                ImageView subject = control(root, "#subjectImageView", ImageView.class);
+                assertTrue(subject.isVisible());
+                assertEquals(3.0, subject.getImage().getWidth());
+                assertFalse(subject.getImage().isError());
+                var options = questionOptions(root);
+                assertEquals(List.of("Alpha", "Beta", "Delta", "Gamma"),
+                        options.stream().map(ToggleButton::getText).sorted().toList());
+                assertEquals(2, options.stream().filter(option -> option.getGraphic() != null).count());
+                assertFalse(control(root, "#errorLabel", Label.class).isVisible());
+                selectQuestionOption(root, coordinator.currentQuestion().correctAnswerId());
+                assertFalse(control(root, "#submitButton", Button.class).isDisabled());
+                control(root, "#submitButton", Button.class).fire();
+                assertFalse(control(root, "#feedbackLabel", Label.class).isVisible());
+                assertTrue(coordinator.visibleScore().isEmpty());
+                // Leave result/start UX to 14F.3; inspect foundation completion/provenance only.
+                var completed = coordinator.complete();
+                assertEquals(2, completed.answers().size());
+                assertEquals(ua.passporttrainer.model.AssessmentSource.AUTHORED,
+                        coordinator.executionDescriptor().orElseThrow().source());
+            });
+        } finally {
+            if (stageReference.get() != null) {
+                onFxThread(stageReference.get()::close);
+            }
+        }
+    }
+
+    @Test
     void firstRunCreatesAdministratorThenOrdinaryUserThroughAccountUi() throws Exception {
         Path catalogueDatabase = temporaryDirectory.resolve("first-run-catalogue.sqlite");
         Path applicationDatabase = temporaryDirectory.resolve("first-run-application.sqlite");
@@ -1820,7 +1925,7 @@ class CatalogueUiSmokeTest {
                 ).fire();
                 Parent confirmationRoot = stage.getScene().getRoot();
 
-                coordinator.configure(new ExaminationConfigurationFactory().create());
+                coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(new ExaminationConfigurationFactory().create()));
                 coordinator.start();
                 for (int index = 0; index < 10; index++) {
                     coordinator.submitAnswer(coordinator.currentQuestion().correctAnswerId());
@@ -2082,7 +2187,9 @@ class CatalogueUiSmokeTest {
                 assertSame(configurationRoot, stage.getScene().getRoot());
                 assertEquals(
                         java.util.Set.of(ukraine.entityId()),
-                        coordinator.configuration().orElseThrow().entityIds()
+                        ((ua.passporttrainer.model.GeneratedExecutionDefinition)
+                                coordinator.configuration().orElseThrow().executionDefinition())
+                                .configuration().entityIds()
                 );
                 assertEquals(QuizSessionLifecycle.CREATED, coordinator.lifecycle().orElseThrow());
                 assertTrue(coordinator.session().isEmpty());

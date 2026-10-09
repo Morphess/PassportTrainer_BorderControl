@@ -5,6 +5,7 @@ import java.util.ResourceBundle;
 
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
+import ua.passporttrainer.model.QuizExecutionConfiguration;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.QuizGenerationFailureFormatter;
@@ -49,7 +50,7 @@ public final class ExaminationConfirmationController {
     @FXML
     private void startExamination() {
         try {
-            sessionCoordinator.configure(configurationFactory.create());
+            sessionCoordinator.configure(QuizExecutionConfiguration.generated(configurationFactory.create()));
             sessionCoordinator.start();
         } catch (QuizGenerationException failure) {
             setError(failureFormatter.format(failure));

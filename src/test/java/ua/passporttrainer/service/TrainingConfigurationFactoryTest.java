@@ -25,7 +25,7 @@ class TrainingConfigurationFactoryTest {
                 () -> assertEquals(QuizMode.TRAINING, configuration.mode()),
                 () -> assertEquals(5, configuration.questionCount()),
                 () -> assertEquals(4, configuration.optionCount()),
-                () -> assertEquals(Set.of(QuizQuestionType.values()), configuration.allowedQuestionTypes()),
+                () -> assertEquals(QuizQuestionType.generatedTypes(), configuration.allowedQuestionTypes()),
                 () -> assertTrue(configuration.continentIds().isEmpty()),
                 () -> assertTrue(configuration.entityIds().isEmpty()),
                 () -> assertTrue(configuration.documentTypes().isEmpty())

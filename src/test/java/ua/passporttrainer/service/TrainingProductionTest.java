@@ -47,15 +47,15 @@ class TrainingProductionTest {
                 sessionIds::getAndIncrement,
                 seeds::getAndIncrement
         );
-        coordinator.configure(new QuizSessionConfiguration(
+        coordinator.configure(ua.passporttrainer.model.QuizExecutionConfiguration.generated(new QuizSessionConfiguration(
                 QuizMode.TRAINING,
                 4,
                 4,
-                Set.of(QuizQuestionType.values()),
+                QuizQuestionType.generatedTypes(),
                 Set.of(),
                 Set.of(),
                 Set.of()
-        ));
+        )));
 
         QuizSession generated = coordinator.start();
         Set<String> eligibleDocumentIds = new HashSet<>();

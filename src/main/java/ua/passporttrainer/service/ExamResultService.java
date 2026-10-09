@@ -1,10 +1,9 @@
 package ua.passporttrainer.service;
 
 import java.util.Objects;
-import java.util.Optional;
 
-import ua.passporttrainer.model.AssessmentProvenance;
 import ua.passporttrainer.model.AssessmentSource;
+import ua.passporttrainer.model.QuestionSetExecutionDescriptor;
 import ua.passporttrainer.model.ExamResult;
 import ua.passporttrainer.model.QuizAnswer;
 import ua.passporttrainer.model.QuizMode;
@@ -23,12 +22,20 @@ public final class ExamResultService {
     public ExamResult saveExamResult(
             long resultId,
             QuizSession completedSession,
-            AssessmentSource assessmentSource,
-            Optional<AssessmentProvenance> assessmentProvenance
+            QuestionSetExecutionDescriptor executionDescriptor
     ) {
         Objects.requireNonNull(completedSession, "completedSession");
-        Objects.requireNonNull(assessmentSource, "assessmentSource");
-        Objects.requireNonNull(assessmentProvenance, "assessmentProvenance");
+        Objects.requireNonNull(executionDescriptor, "executionDescriptor");
+        if (executionDescriptor.source() == AssessmentSource.AUTHORED) {
+            if (executionDescriptor.questionVersionMapping().size() != completedSession.questions().size()) {
+                throw new IllegalArgumentException("Execution origins do not cover this session");
+            }
+            for (var question : completedSession.questions()) {
+                if (!executionDescriptor.questionVersionMapping().containsKey(question.id())) {
+                    throw new IllegalArgumentException("Execution origins reference another session");
+                }
+            }
+        }
         if (completedSession.mode() != QuizMode.EXAMINATION) {
             throw new IllegalArgumentException("Quiz session is not an examination");
         }
@@ -52,8 +59,8 @@ public final class ExamResultService {
                 resultId,
                 userId,
                 completedSession.id(),
-                assessmentSource,
-                assessmentProvenance,
+                executionDescriptor.source(),
+                executionDescriptor.assessmentProvenance(),
                 completedSession.startedAt(),
                 completedSession.completedAt(),
                 correctAnswers,

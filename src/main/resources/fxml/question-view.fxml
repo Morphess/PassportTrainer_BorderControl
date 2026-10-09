@@ -14,6 +14,7 @@
 <BorderPane xmlns="http://javafx.com/javafx/25"
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="ua.passporttrainer.controller.QuestionController"
+            fx:id="questionRoot"
             styleClass="screen-root, question-screen">
     <padding>
         <Insets top="16.0" right="22.0" bottom="16.0" left="22.0" />
