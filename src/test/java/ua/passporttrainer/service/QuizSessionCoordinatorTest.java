@@ -87,11 +87,7 @@ class QuizSessionCoordinatorTest {
             assertEquals(QuizMode.EXAMINATION, request.mode());
             assertEquals(44L, request.randomSeed());
             return new QuestionSet(List.of(suppliedQuestion),
-                    new ua.passporttrainer.model.QuestionSetExecutionDescriptor(
-                            ua.passporttrainer.model.AssessmentSource.AUTHORED, Optional.of(provenance),
-                            ua.passporttrainer.model.AssessmentExecutionPolicies.generated(),
-                            java.util.Map.of(91L, "question-version:original")
-                    ));
+                    new ua.passporttrainer.model.QuestionSetExecutionDescriptor(ua.passporttrainer.model.AssessmentSource.AUTHORED, Optional.of(provenance), ua.passporttrainer.model.AssessmentExecutionPolicies.generated(), java.util.Map.of(91L, "question-version:original"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1))));
         };
         QuizSessionCoordinator isolated = new QuizSessionCoordinator(
                 provider,

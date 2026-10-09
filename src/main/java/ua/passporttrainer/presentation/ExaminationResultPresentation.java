@@ -2,9 +2,15 @@ package ua.passporttrainer.presentation;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 
 import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.model.QuizSession;
+import ua.passporttrainer.model.AssessmentPassResult;
+import ua.passporttrainer.model.PublishedAssessmentDetails;
+import ua.passporttrainer.model.QuestionSetExecutionDescriptor;
+import ua.passporttrainer.model.QuizCompletionReason;
+import ua.passporttrainer.model.QuizSessionCompletion;
 
 /** Derived, non-persisted result for one completed Examination session. */
 public record ExaminationResultPresentation(
@@ -12,10 +18,16 @@ public record ExaminationResultPresentation(
         int incorrectCount,
         int totalCount,
         int percentage,
-        long durationSeconds
+        long durationSeconds,
+        Optional<PublishedAssessmentDetails> publishedAssessmentDetails,
+        Optional<AssessmentPassResult> passResult,
+        boolean timedOut
 ) {
 
     public ExaminationResultPresentation {
+        publishedAssessmentDetails = Objects.requireNonNull(
+                publishedAssessmentDetails, "publishedAssessmentDetails");
+        passResult = Objects.requireNonNull(passResult, "passResult");
         if (totalCount <= 0) {
             throw new IllegalArgumentException("totalCount must be positive");
         }
@@ -34,19 +46,20 @@ public record ExaminationResultPresentation(
         }
     }
 
-    public static ExaminationResultPresentation fromCompletedSession(
-            QuizSession session,
-            int correctCount
+    public static ExaminationResultPresentation fromCompletion(
+            QuizSessionCompletion completion, QuestionSetExecutionDescriptor executionDescriptor
     ) {
-        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(completion, "completion");
+        Objects.requireNonNull(executionDescriptor, "executionDescriptor");
+        QuizSession session = completion.session();
         if (session.mode() != QuizMode.EXAMINATION) {
             throw new IllegalArgumentException("Session is not an examination");
         }
-        if (!session.completed()) {
-            throw new IllegalStateException("Examination is not completed");
-        }
-        if (session.answers().size() != session.questions().size()) {
-            throw new IllegalStateException("Examination contains unanswered questions");
+        int correctCount = 0;
+        for (var answer : session.answers()) {
+            if (answer.correct()) {
+                correctCount++;
+            }
         }
         int totalCount = session.questions().size();
         long durationSeconds = Math.max(
@@ -58,7 +71,15 @@ public record ExaminationResultPresentation(
                 totalCount - correctCount,
                 totalCount,
                 (int) Math.round(correctCount * 100.0 / totalCount),
-                durationSeconds
+                durationSeconds,
+                executionDescriptor.publishedAssessmentDetails(),
+                AssessmentPassResult.evaluate(correctCount, totalCount,
+                        executionDescriptor.policies().passThresholdPercent()),
+                completion.reason() == QuizCompletionReason.TIMED_OUT
         );
+    }
+
+    public double exactPercentage() {
+        return correctCount * 100.0 / totalCount;
     }
 }

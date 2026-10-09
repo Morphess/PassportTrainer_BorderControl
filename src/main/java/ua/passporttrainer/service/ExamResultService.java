@@ -8,9 +8,11 @@ import ua.passporttrainer.model.ExamResult;
 import ua.passporttrainer.model.QuizAnswer;
 import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.model.QuizSession;
+import ua.passporttrainer.model.QuizCompletionReason;
+import ua.passporttrainer.model.QuizSessionCompletion;
 import ua.passporttrainer.repository.ResultRepository;
 
-/** Creates and persists results only for fully answered, completed examinations. */
+/** Persists authoritative normal or timed-out Examination summaries without derived pass/fail state. */
 public final class ExamResultService {
 
     private final ResultRepository resultRepository;
@@ -21,10 +23,11 @@ public final class ExamResultService {
 
     public ExamResult saveExamResult(
             long resultId,
-            QuizSession completedSession,
+            QuizSessionCompletion completion,
             QuestionSetExecutionDescriptor executionDescriptor
     ) {
-        Objects.requireNonNull(completedSession, "completedSession");
+        Objects.requireNonNull(completion, "completion");
+        QuizSession completedSession = completion.session();
         Objects.requireNonNull(executionDescriptor, "executionDescriptor");
         if (executionDescriptor.source() == AssessmentSource.AUTHORED) {
             if (executionDescriptor.questionVersionMapping().size() != completedSession.questions().size()) {
@@ -39,11 +42,12 @@ public final class ExamResultService {
         if (completedSession.mode() != QuizMode.EXAMINATION) {
             throw new IllegalArgumentException("Quiz session is not an examination");
         }
-        if (!completedSession.completed()) {
-            throw new IllegalStateException("Quiz session is not completed");
-        }
-        if (completedSession.answers().size() != completedSession.questions().size()) {
-            throw new IllegalStateException("Examination contains unanswered questions");
+        if (completion.reason() == QuizCompletionReason.TIMED_OUT) {
+            var duration = executionDescriptor.policies().duration().orElseThrow(() ->
+                    new IllegalArgumentException("Timeout requires an immutable duration policy"));
+            if (!completion.deadline().orElseThrow().equals(completedSession.startedAt().plus(duration))) {
+                throw new IllegalArgumentException("Timeout deadline does not match the execution policy");
+            }
         }
 
         int correctAnswers = 0;

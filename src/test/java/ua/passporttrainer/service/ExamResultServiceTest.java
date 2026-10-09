@@ -41,7 +41,7 @@ class ExamResultServiceTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> resultService.saveExamResult(10, training, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
+                () -> resultService.saveExamResult(10, ua.passporttrainer.model.QuizSessionCompletion.answered(training), ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
         );
         assertNull(repository.savedResult);
     }
@@ -53,13 +53,7 @@ class ExamResultServiceTest {
                 "assessment:future", "version:1"
         );
 
-        ExamResult result = resultService.saveExamResult(
-                10, examination, new ua.passporttrainer.model.QuestionSetExecutionDescriptor(
-                        AssessmentSource.AUTHORED, Optional.of(provenance),
-                        ua.passporttrainer.model.AssessmentExecutionPolicies.generated(),
-                        java.util.Map.of(1L, "qv:1")
-                )
-        );
+        ExamResult result = resultService.saveExamResult(10, ua.passporttrainer.model.QuizSessionCompletion.answered(examination), new ua.passporttrainer.model.QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, Optional.of(provenance), ua.passporttrainer.model.AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:1"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1))));
 
         assertAll(
                 () -> assertEquals(1, result.correctAnswers()),
@@ -80,7 +74,7 @@ class ExamResultServiceTest {
                 QuizMode.EXAMINATION, true, QuizSessionCoordinator.ANONYMOUS_USER_ID
         );
 
-        ExamResult result = resultService.saveExamResult(10, examination, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated());
+        ExamResult result = resultService.saveExamResult(10, ua.passporttrainer.model.QuizSessionCompletion.answered(examination), ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated());
 
         assertAll(
                 () -> assertNull(result.userId()),
@@ -98,7 +92,7 @@ class ExamResultServiceTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> resultService.saveExamResult(10, examination, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
+                () -> resultService.saveExamResult(10, ua.passporttrainer.model.QuizSessionCompletion.answered(examination), ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
         );
         assertNull(repository.savedResult);
     }
@@ -112,7 +106,7 @@ class ExamResultServiceTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> resultService.saveExamResult(10, examination, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
+                () -> resultService.saveExamResult(10, ua.passporttrainer.model.QuizSessionCompletion.answered(examination), ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated())
         );
         assertNull(repository.savedResult);
     }

@@ -345,7 +345,8 @@
     -fx-font-size: 14px;
 }
 
-.question-editor-content .radio-button {
+.question-editor-content .radio-button,
+.examination-confirmation-content .radio-button {
     -fx-text-fill: #e2e8f0;
 }
 

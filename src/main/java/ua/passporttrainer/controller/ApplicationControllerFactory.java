@@ -20,6 +20,7 @@ import ua.passporttrainer.service.CurrentUserResultsService;
 import ua.passporttrainer.service.ExamResultService;
 import ua.passporttrainer.service.ExaminationConfigurationFactory;
 import ua.passporttrainer.service.QuizSessionCoordinator;
+import ua.passporttrainer.service.PublishedAssessmentQueryService;
 import ua.passporttrainer.service.TrainingConfigurationFactory;
 
 import java.util.Objects;
@@ -34,6 +35,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     private final ExamResultService examResultService;
     private final AccountSessionService accountSessionService;
     private final CurrentUserResultsService currentUserResultsService;
+    private final PublishedAssessmentQueryService publishedAssessments;
     private final Optional<AdminQuestionBankUiDependencies> adminUiDependencies;
     private final Optional<AdminAssessmentUiDependencies> assessmentUiDependencies;
     private final Throwable catalogueFailure;
@@ -56,6 +58,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             ExamResultService examResultService,
             AccountSessionService accountSessionService,
             CurrentUserResultsService currentUserResultsService,
+            PublishedAssessmentQueryService publishedAssessments,
             Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
             Optional<AdminAssessmentUiDependencies> assessmentUiDependencies,
             Throwable catalogueFailure,
@@ -71,6 +74,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         this.accountSessionService = accountSessionService;
         this.examResultService = examResultService;
         this.currentUserResultsService = currentUserResultsService;
+        this.publishedAssessments = publishedAssessments;
         this.adminUiDependencies = Objects.requireNonNull(
                 adminUiDependencies, "adminUiDependencies"
         );
@@ -102,6 +106,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             ExamResultService examResultService,
             AccountSessionService accountSessionService,
             CurrentUserResultsService currentUserResultsService,
+            PublishedAssessmentQueryService publishedAssessments,
             Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
             PassportImageLocator imageLocator,
             SessionAbandonmentConfirmation abandonmentConfirmation,
@@ -109,7 +114,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     ) {
         return available(
                 catalogueContext, sessionCoordinator, examResultService, accountSessionService,
-                currentUserResultsService, adminUiDependencies, Optional.empty(), imageLocator,
+                currentUserResultsService, publishedAssessments, adminUiDependencies, Optional.empty(), imageLocator,
                 abandonmentConfirmation, resources
         );
     }
@@ -120,6 +125,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             ExamResultService examResultService,
             AccountSessionService accountSessionService,
             CurrentUserResultsService currentUserResultsService,
+            PublishedAssessmentQueryService publishedAssessments,
             Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
             Optional<AdminAssessmentUiDependencies> assessmentUiDependencies,
             PassportImageLocator imageLocator,
@@ -131,6 +137,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         Objects.requireNonNull(examResultService, "examResultService");
         Objects.requireNonNull(accountSessionService, "accountSessionService");
         Objects.requireNonNull(currentUserResultsService, "currentUserResultsService");
+        Objects.requireNonNull(publishedAssessments, "publishedAssessments");
         Objects.requireNonNull(adminUiDependencies, "adminUiDependencies");
         Objects.requireNonNull(assessmentUiDependencies, "assessmentUiDependencies");
         Objects.requireNonNull(abandonmentConfirmation, "abandonmentConfirmation");
@@ -152,7 +159,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         }
         return new ApplicationControllerFactory(
                 catalogueContext, sessionCoordinator, examResultService, accountSessionService,
-                currentUserResultsService, adminUiDependencies, assessmentUiDependencies,
+                currentUserResultsService, publishedAssessments, adminUiDependencies, assessmentUiDependencies,
                 null, mapDefinition, regionLabels, mapFailure, imageLocator,
                 abandonmentConfirmation, resources
         );
@@ -165,7 +172,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     ) {
         Throwable failure = Objects.requireNonNull(catalogueFailure, "catalogueFailure");
         return new ApplicationControllerFactory(
-                null, null, null, null, null, Optional.empty(), Optional.empty(),
+                null, null, null, null, null, null, Optional.empty(), Optional.empty(),
                 failure, null, null, failure, imageLocator, null, resources
         );
     }
@@ -281,6 +288,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     sessionCoordinator,
                     examinationConfigurationFactory,
                     examinationFailureFormatter,
+                    publishedAssessments,
                     resources
             );
         }

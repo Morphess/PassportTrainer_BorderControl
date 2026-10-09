@@ -67,7 +67,7 @@ class UserOwnedExaminationPersistenceTest {
         coordinator.submitAnswer(question.correctAnswerId());
         QuizSession completed = coordinator.complete();
         context.currentUserSession().logout();
-        context.examResultService().saveExamResult(700L, completed, coordinator.executionDescriptor().orElseThrow());
+        context.examResultService().saveExamResult(700L, ua.passporttrainer.model.QuizSessionCompletion.answered(completed), coordinator.executionDescriptor().orElseThrow());
 
         assertEquals(
                 user.id(),
@@ -107,7 +107,7 @@ class UserOwnedExaminationPersistenceTest {
         );
         coordinator.submitAnswer(question.correctAnswerId());
         QuizSession completed = coordinator.complete();
-        context.examResultService().saveExamResult(701L, completed, coordinator.executionDescriptor().orElseThrow());
+        context.examResultService().saveExamResult(701L, ua.passporttrainer.model.QuizSessionCompletion.answered(completed), coordinator.executionDescriptor().orElseThrow());
 
         assertNull(context.resultRepository().findById(701L).orElseThrow().userId());
     }

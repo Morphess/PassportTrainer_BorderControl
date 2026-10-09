@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after the Stage 14F.2 authored runtime foundation. It distinguishes implemented behavior from architectural contracts and planned work.
+This document records the repository state after Stage 14F.3 authored Examination execution. It distinguishes implemented behavior from architectural contracts and planned work.
 
 ### Current technical baseline
 
@@ -36,16 +36,17 @@ This document records the repository state after the Stage 14F.2 authored runtim
 - Service-layer classes using constructor injection, including catalogue browsing by canonical continent membership.
 - `DatabaseConnectionProvider` and `SQLiteConnectionProvider` with per-connection foreign-key enforcement and explicit read-only catalogue mode.
 - A separate writable per-user application SQLite database, created from checksummed application migrations independently of the strictly read-only passport catalogue; application V2 adds local users and referential result ownership, V3 adds the Admin content foundation, V4 adds optional question-version media references, V5 adds optional question-option media references, V6 adds optional decoded media dimensions, and V7 adds assessment drafts plus immutable published assessment versions and ordered question mappings.
-- Separate quiz-session lifecycle and examination-result boundaries: `QuizSessionLifecycleService` owns in-memory session correctness/completion, while `ExamResultService` is the sole result writer through `ResultRepository`; `SQLiteResultRepository` provides transactional idempotent persistence and shared `StatisticsService` reads.
+- Separate quiz-session lifecycle and examination-result boundaries: `QuizSessionLifecycleService` owns in-memory correctness and normal/typed-timeout completion, while `ExamResultService` is the sole descriptor-driven summary writer through `ResultRepository`; `SQLiteResultRepository` provides transactional idempotent persistence and shared `StatisticsService` reads.
 - Local accounts with database-generated user IDs, canonical Unicode usernames, mutable display names, `USER`/`ADMIN` roles, soft deactivation, transactional `SQLiteUserRepository`, Argon2id password hashing, generic authentication failure, transparent rehash-on-login, password-free principals, in-memory `CurrentUserSession`, and persisted-active account/admin authorization boundaries.
 - Localized first-run creation of exactly one initial `ADMIN`, ordinary `USER` registration, login or anonymous continuation, compact current-user presentation, and logout/switch-user navigation; active quiz exit reuses the existing abandonment confirmation and never transfers a session.
 - A localized **My Results** flow from START for the current active account, with newest-first completed-Examination history, presentation-safe date/source/count/percentage/duration fields, explicit authenticated-empty and anonymous-guest states, and derived total/average/best/answered/correct statistics without aggregate persistence.
 - `QuizGenerationService`, which filters canonical verified eligible candidates, applies canonical continent/entity/document-type scopes, builds all four supported question types, selects semantic distractors, shuffles through one injectable seeded random source, prevents repeated correct documents/images, and exposes the same generation algorithm to full-session callers and `GeneratedQuestionSetProvider` without creating a temporary second session.
-- An application-scoped, JavaFX-independent `QuizSessionCoordinator` that depends on `QuestionSetProvider`, captures an injected current-user ID exactly once at session start, owns session identity/timestamps/answers/progression/completion through the unchanged `QuizSessionLifecycleService`, retains generic accepted configuration and an authoritative execution descriptor, provides mode-safe feedback/score disclosure, and supports restart and non-persisted abandonment.
+- An application-scoped, JavaFX-independent `QuizSessionCoordinator` that captures the injected owner once at session start, retains immutable configuration/execution policies/publication details, owns progression and one authoritative Examination deadline through the lifecycle service's injected `Clock`, and serializes normal/timeout completion without replacing `QuizSession`.
 - A minimal `QuizModePolicy` that exposes immediate correctness and active score only for Training; Examination receives accepted-answer progress only and exposes score after completion.
 - A complete non-scored Learning Mode UI: START mode entry, explicit mode selection, reviewed-entity selection, and a passive document browser with localized metadata, safe image loading, navigation progress, Previous/Next, country-scoped Training handoff, and back navigation.
 - A complete non-persistent Training Mode UI: global or country-scoped configuration, all four generated question types across image/text and image-card layouts, safe image gating, authoritative immediate feedback, in-place progression, completion/result summary, restart, new configuration, main-menu reset, and confirmed abandonment.
 - A complete generated Examination Mode UI with a fixed 10-question/4-option global policy, no active correctness/running score, confirmed abandonment, completion-only result disclosure, transactional result persistence, explicit localized save retry, new Examination, and main-menu reset.
+- Published authored Examination selection in the same confirmation screen and shared question/result flow: exact latest publication, explicit stale/archive/media/repository recovery, anonymous/USER/ADMIN execution, presentation-only countdown, timeout summaries, and optional inclusive pass-threshold judgment.
 - A JavaFX-independent `LearningService` that reuses `PassportRepository.findQuizEligibleCandidates()`, defensively applies the canonical `QuizCandidate.usable()` contract, deduplicates by canonical document, and returns stable presentation-safe entity/document models without creating a `QuizSession`.
 - A JUnit suite covering isolated catalogue/application SQLite integration and V1–V7 migration/rollback; Admin authoring, immutable versions and media; authentication/results; generated lifecycle/regression; authored snapshot queries, published/draft coexistence, deterministic runtime mapping/media preflight; and shared JavaFX vertical behavior.
 - A versioned TSV metadata layer for continent mappings, entity corrections, document-type aliases, exact source overrides, and service-file exclusions.
@@ -67,12 +68,12 @@ This document records the repository state after the Stage 14F.2 authored runtim
 - Versioned SQLite schema creation and deterministic manifest ingestion are implemented; Windows packaging of the read-only catalogue and passport assets remains a later release concern.
 - Learning remains passive and non-scored; Training and active quiz sessions remain in-memory and non-persistent; only completed Examination summaries are persisted.
 - Training immediate disclosure and Examination non-disclosure are enforced through `QuizModePolicy` and the shared coordinator/question controller.
-- Stage 13 accounts/results, Stage 14C Question Bank/media, Stage 14D Assessment Builder, Stage 14E Admin UX, and Stage 14F.2 authored runtime foundation are complete; authored Examination selection/start UI, time/pass semantics, HYBRID execution, permissions matrix, analytics, settings, and active-session persistence remain future work.
-- Localization infrastructure covers the implemented account, personal-results/statistics, catalogue, interactive-map, mode-selection, Learning, Training, generated Examination, ADMIN Question Bank/media, and Assessment Builder workflows in the default resource bundle; additional locales are not present.
+- Stage 13 accounts/results, Stage 14C Question Bank/media, Stage 14D Assessment Builder, Stage 14E Admin UX, Stage 14F.2 runtime foundation, and Stage 14F.3 authored Examination execution are complete; HYBRID execution, permissions matrix, analytics, settings, and active-session persistence remain future work.
+- Localization infrastructure covers the implemented account, personal-results/statistics, catalogue, interactive-map, mode-selection, Learning, Training, generated/authored Examination, ADMIN Question Bank/media, and Assessment Builder workflows in the default resource bundle; additional locales are not present.
 
 ### Not implemented
 
-- Authored Examination selection/start UI and time/pass semantics (14F.3); HYBRID runtime composition and V008 (14F.4).
+- HYBRID runtime composition and V008 (14F.4).
 - Persistent settings, active quiz-session persistence, and global/Admin analytics.
 - Windows runtime image, installer, and Windows execution verification.
 
@@ -95,7 +96,7 @@ JavaFX View (FXML/CSS)
 - `database` contains JDBC connection infrastructure and the lightweight migration runner.
 - `catalogue` contains canonical import, validation, logical fingerprinting, CLI tooling, and the non-UI catalogue composition root.
 - `navigation` is UI infrastructure; `NavigationService` is the centralized FXML loader, typed controller initializer, back-stack owner, history-preserving root replacer, and history-reset boundary.
-- The read-only catalogue composition context creates `LearningService` and `QuizGenerationService` from the same `PassportRepository`. The JavaFX composition root routes explicit execution definitions to generated/authored providers, creates one lifecycle service and application-scoped coordinator, then injects shared question/result/navigation dependencies through the single `ApplicationControllerFactory`. Existing user-facing mode entries still launch generated sessions only.
+- The read-only catalogue context supplies Learning and generation services. The JavaFX root routes explicit generated/authored definitions through one coordinator and injects read-only publication queries, shared question/result/navigation dependencies, and independent Admin authoring services through `ApplicationControllerFactory`; Examination selection does not decide result provenance.
 
 ### Build and runtime
 
@@ -351,6 +352,16 @@ Stage 14F.2 established that:
 - The shared answer-safe presentation renders authored text with independently optional prompt/option images. Authored content alone gains scrolling; generated layouts and session/feedback semantics are unchanged.
 - Application schema remains V007; V001–V007, published rows, passport assets/catalogue/review data, `QuizSession`, and result persistence schema are unchanged. 14F.3 owns authored Examination entry/results/time policies; 14F.4 owns HYBRID and V008.
 
+Stage 14F.3 established that:
+
+- Anonymous, USER, and ADMIN may select and execute an exact published assessment through the existing Examination confirmation, shared Question screen, and result screen. Anonymous ownership remains SQL NULL; authenticated ownership is captured once. New drafts do not hide a retained publication; stale selections fail rather than substitute a newer version.
+- The coordinator snapshots one deadline as `startedAt + duration`. Answers are valid strictly before the deadline; at or after it, an incomplete attempt becomes `TIMED_OUT`, retaining submitted answers and counting every unanswered question as incorrect. Completion time is the deadline, not a delayed UI poll.
+- A final answer accepted before expiry wins a delayed Finish/timeout poll. Serialized completion and idempotent persistence prevent double results. Expiry during an abandonment confirmation preserves the pending result instead of discarding it; view replacement does not reset the deadline.
+- Countdown polling only presents coordinator state. The immutable selected publication supplies title/version/policies, and `ExamResultService` consumes retained typed completion plus descriptor provenance, including after persistence retry.
+- Optional pass judgment uses the exact inclusive rule `correct * 100 >= threshold * total`, without rounded-score comparison. Thresholds 0 and 100 are valid; absent threshold means no judgment. Authored results display percentage to two decimal places, publication details, threshold/outcome, and timeout indication; no derived outcome or per-question mapping is persisted.
+- Focused fake-clock/runtime/ownership/error tests and real FXML/factory vertical flows cover authored execution and generated regression. A separate native-window smoke completed authored text/media, timed-out authored, and generated Examinations against temporary application/catalogue databases.
+- Application schema remains V007. Prior migrations, immutable published records, passport assets/catalogue/review data, `QuizSession`, and result repository/schema remain unchanged. HYBRID and V008 remain Stage 14F.4.
+
 ### Known technical debt
 
 - Domain records outside the Stage 4C quiz scope still provide limited validation of identifiers, nullability, and value ranges.
@@ -388,4 +399,4 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 
 ### Immediate next step
 
-Stage 14F.2 is complete. Stage 14F.3 owns authored Examination selection/start, result UX and time/pass policies; Stage 14F.4 owns HYBRID composition and V008.
+Stage 14F.3 is complete. Stage 14F.4 owns HYBRID composition and V008; Windows packaging remains a later release stage.

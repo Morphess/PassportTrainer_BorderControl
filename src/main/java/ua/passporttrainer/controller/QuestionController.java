@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -33,6 +36,7 @@ import ua.passporttrainer.service.AccountSessionService;
 import ua.passporttrainer.service.QuizAnswerSubmissionResult;
 import ua.passporttrainer.service.QuizSessionCoordinator;
 import ua.passporttrainer.service.QuizSessionProgress;
+import ua.passporttrainer.service.QuizSessionTimedOutException;
 
 /** Presents and advances one coordinator-owned quiz session without grading answers. */
 public final class QuestionController {
@@ -53,12 +57,16 @@ public final class QuestionController {
     private int pendingImages;
     private long imageLoadVersion;
     private QuizMode mode;
+    private Timeline countdown;
+    private boolean resultShown;
 
     @FXML
     private BorderPane questionRoot;
 
     @FXML
     private Label progressLabel;
+    @FXML
+    private Label remainingTimeLabel;
     @FXML
     private Label promptLabel;
     @FXML
@@ -107,6 +115,7 @@ public final class QuestionController {
     @FXML
     private void initialize() {
         Objects.requireNonNull(progressLabel, "progressLabel was not injected");
+        Objects.requireNonNull(remainingTimeLabel, "remainingTimeLabel was not injected");
         Objects.requireNonNull(promptLabel, "promptLabel was not injected");
         Objects.requireNonNull(feedbackLabel, "feedbackLabel was not injected");
         Objects.requireNonNull(errorLabel, "errorLabel was not injected");
@@ -129,11 +138,36 @@ public final class QuestionController {
 
         subjectImageView.setAccessibleText(resources.getString("question.imageSubjectAccessible"));
         optionGroup.selectedToggleProperty().addListener((observable, previous, current) -> updateSubmitState());
-        showCurrentQuestion();
+        if (sessionCoordinator.pollCompletion().isEmpty()) {
+            showCurrentQuestion();
+        }
+        renderRemainingTime();
+        if (sessionCoordinator.deadline().isPresent()) {
+            countdown = new Timeline(new KeyFrame(javafx.util.Duration.seconds(1), event -> {
+                if (questionRoot.getScene() == null || questionRoot.getScene().getWindow() == null
+                        || !questionRoot.getScene().getWindow().isShowing()) {
+                    countdown.stop();
+                    return;
+                }
+                refreshRemainingTime();
+            }));
+            countdown.setCycleCount(Timeline.INDEFINITE);
+            questionRoot.sceneProperty().addListener((observable, previous, current) -> {
+                if (current == null) {
+                    countdown.stop();
+                } else {
+                    countdown.playFromStart();
+                    Platform.runLater(this::refreshRemainingTime);
+                }
+            });
+        }
     }
 
     @FXML
     private void submitAnswer() {
+        if (finishIfCompleted()) {
+            return;
+        }
         if (answerSubmitted || optionGroup.getSelectedToggle() == null || submitButton.isDisabled()) {
             return;
         }
@@ -142,7 +176,9 @@ public final class QuestionController {
         try {
             result = sessionCoordinator.submitAnswer(selectedOptionId);
         } catch (IllegalArgumentException | IllegalStateException failure) {
-            setError(resources.getString(modeKey("answerRejected")));
+            if (!finishIfCompleted()) {
+                setError(resources.getString(modeKey("answerRejected")));
+            }
             return;
         }
 
@@ -158,30 +194,40 @@ public final class QuestionController {
 
     @FXML
     private void showNextQuestion() {
+        if (finishIfCompleted()) {
+            return;
+        }
         if (!answerSubmitted || nextButton.isDisabled()) {
             return;
         }
         if (completionReady) {
             sessionCoordinator.complete();
-            navigationService.replace(switch (mode) {
-                case TRAINING -> View.TRAINING_RESULT;
-                case EXAMINATION -> View.EXAMINATION_RESULT;
-                case LEARNING -> throw new IllegalStateException(
-                        "Learning does not use the question view"
-                );
-            });
+            showResult();
             return;
         }
-        sessionCoordinator.advance();
+        try {
+            sessionCoordinator.advance();
+        } catch (QuizSessionTimedOutException failure) {
+            finishIfCompleted();
+            return;
+        }
         showCurrentQuestion();
     }
 
     @FXML
     private void requestBack() {
-        if (!abandonmentConfirmation.confirmAbandonment(mode)) {
+        if (finishIfCompleted()) {
+            return;
+        }
+        boolean confirmed = abandonmentConfirmation.confirmAbandonment(mode);
+        if (finishIfCompleted() || !confirmed) {
             return;
         }
         sessionCoordinator.abandon();
+        if (finishIfCompleted()) {
+            return;
+        }
+        stopCountdown();
         navigationService.goBack();
     }
 
@@ -196,16 +242,77 @@ public final class QuestionController {
     }
 
     private void requestAccountExit(boolean switchingUser) {
-        if (!abandonmentConfirmation.confirmAbandonment(mode)) {
+        if (finishIfCompleted()) {
+            return;
+        }
+        boolean confirmed = abandonmentConfirmation.confirmAbandonment(mode);
+        if (finishIfCompleted() || !confirmed) {
             return;
         }
         sessionCoordinator.abandon();
+        if (finishIfCompleted()) {
+            return;
+        }
+        stopCountdown();
         if (switchingUser) {
             accountSessionService.switchUser();
         } else {
             accountSessionService.logout();
         }
         navigationService.resetTo(View.LOGIN);
+    }
+
+    /** Refreshes presentation from runtime-owned time/completion; useful for view restoration. */
+    public void refreshRemainingTime() {
+        if (resultShown || questionRoot.getScene() == null) {
+            return;
+        }
+        if (!finishIfCompleted()) {
+            renderRemainingTime();
+        }
+    }
+
+    private void renderRemainingTime() {
+        var remaining = sessionCoordinator.remainingTime();
+        setVisible(remainingTimeLabel, remaining.isPresent());
+        if (remaining.isPresent()) {
+            var duration = remaining.orElseThrow();
+            long seconds = duration.getSeconds() + (duration.getNano() > 0 ? 1 : 0);
+            long secondsPart = seconds % 60;
+            String value = seconds / 60 + ":" + (secondsPart < 10 ? "0" : "") + secondsPart;
+            remainingTimeLabel.setText(MessageFormat.format(
+                    resources.getString("examination.remainingTime"), value));
+        }
+    }
+
+    private boolean finishIfCompleted() {
+        if (resultShown) {
+            return true;
+        }
+        if (sessionCoordinator.pollCompletion().isEmpty()) {
+            return false;
+        }
+        showResult();
+        return true;
+    }
+
+    private void showResult() {
+        if (resultShown) {
+            return;
+        }
+        resultShown = true;
+        stopCountdown();
+        navigationService.replace(switch (mode) {
+            case TRAINING -> View.TRAINING_RESULT;
+            case EXAMINATION -> View.EXAMINATION_RESULT;
+            case LEARNING -> throw new IllegalStateException("Learning does not use the question view");
+        });
+    }
+
+    private void stopCountdown() {
+        if (countdown != null) {
+            countdown.stop();
+        }
     }
 
     private void showCurrentQuestion() {
@@ -227,7 +334,13 @@ public final class QuestionController {
         submitButton.setDisable(true);
         nextButton.setDisable(true);
 
-        QuestionPresentation presentation = presentationMapper.map(sessionCoordinator.currentQuestion());
+        QuestionPresentation presentation;
+        try {
+            presentation = presentationMapper.map(sessionCoordinator.currentQuestion());
+        } catch (QuizSessionTimedOutException failure) {
+            Platform.runLater(this::refreshRemainingTime);
+            return;
+        }
         QuizSessionProgress progress = sessionCoordinator.progress();
         progressLabel.setText(MessageFormat.format(
                 resources.getString(modeKey("progress")),

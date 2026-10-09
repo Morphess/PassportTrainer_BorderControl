@@ -11,6 +11,8 @@ import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.model.QuizQuestion;
 import ua.passporttrainer.model.QuizQuestionType;
 import ua.passporttrainer.model.QuizSession;
+import ua.passporttrainer.model.QuizSessionCompletion;
+import ua.passporttrainer.model.QuestionSetExecutionDescriptor;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,7 +39,8 @@ class ExaminationResultPresentationTest {
         );
 
         ExaminationResultPresentation result =
-                ExaminationResultPresentation.fromCompletedSession(completed, 1);
+                ExaminationResultPresentation.fromCompletion(
+                        QuizSessionCompletion.answered(completed), QuestionSetExecutionDescriptor.generated());
 
         assertAll(
                 () -> assertEquals(1, result.correctCount()),
@@ -63,7 +66,8 @@ class ExaminationResultPresentationTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () -> ExaminationResultPresentation.fromCompletedSession(active, 0)
+                () -> ExaminationResultPresentation.fromCompletion(
+                        QuizSessionCompletion.answered(active), QuestionSetExecutionDescriptor.generated())
         );
     }
 

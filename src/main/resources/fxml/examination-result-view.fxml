@@ -19,6 +19,8 @@
         <VBox alignment="CENTER" spacing="8.0">
             <Label styleClass="screen-title" text="%examination.result.title" />
             <Label styleClass="support-label" text="%examination.result.description" wrapText="true" />
+            <Label fx:id="assessmentTitleLabel" styleClass="section-title" wrapText="true"
+                   managed="false" visible="false" />
         </VBox>
     </top>
     <center>
@@ -35,6 +37,10 @@
                 <Label styleClass="section-title" text="%examination.result.duration" GridPane.columnIndex="0" GridPane.rowIndex="4" />
                 <Label fx:id="durationLabel" styleClass="result-value" GridPane.columnIndex="1" GridPane.rowIndex="4" />
             </GridPane>
+            <Label fx:id="passThresholdLabel" styleClass="support-label" managed="false" visible="false" />
+            <Label fx:id="passOutcomeLabel" styleClass="section-title" managed="false" visible="false" />
+            <Label fx:id="timeoutLabel" styleClass="support-label" wrapText="true"
+                   managed="false" visible="false" />
             <Label fx:id="persistenceStatusLabel" managed="false" visible="false"
                    wrapText="true" />
             <Button fx:id="retrySaveButton" managed="false" onAction="#retrySave"

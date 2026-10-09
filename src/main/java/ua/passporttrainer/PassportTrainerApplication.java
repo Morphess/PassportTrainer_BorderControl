@@ -75,6 +75,7 @@ public final class PassportTrainerApplication extends Application {
                     applicationDatabaseContext.examResultService(),
                     applicationDatabaseContext.accountSessionService(),
                     applicationDatabaseContext.currentUserResultsService(),
+                    applicationDatabaseContext.publishedAssessmentQueryService(),
                     Optional.of(new AdminQuestionBankUiDependencies(
                             applicationDatabaseContext.adminQuestionService(),
                             applicationDatabaseContext.adminMediaService(),

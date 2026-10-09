@@ -79,6 +79,7 @@ import ua.passporttrainer.controller.PassportListController;
 import ua.passporttrainer.controller.QuestionArchiveConfirmation;
 import ua.passporttrainer.controller.QuestionBankController;
 import ua.passporttrainer.controller.QuestionEditorController;
+import ua.passporttrainer.controller.QuestionController;
 import ua.passporttrainer.controller.SessionAbandonmentConfirmation;
 import ua.passporttrainer.database.ApplicationDatabaseContext;
 import ua.passporttrainer.database.SQLiteConnectionProvider;
@@ -137,6 +138,11 @@ import ua.passporttrainer.service.QuizSessionCoordinator;
 import ua.passporttrainer.service.QuizSessionLifecycleService;
 import ua.passporttrainer.service.StatisticsService;
 import ua.passporttrainer.service.UserAccountService;
+import ua.passporttrainer.service.AuthoredQuestionSetProvider;
+import ua.passporttrainer.service.AuthoredRuntimeTestSupport;
+import ua.passporttrainer.service.MutableClock;
+import ua.passporttrainer.service.PublishedAssessmentQueryService;
+import ua.passporttrainer.service.RoutingQuestionSetProvider;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -170,6 +176,268 @@ class CatalogueUiSmokeTest {
     @AfterAll
     static void stopJavaFx() {
         Platform.exit();
+    }
+
+    @Test
+    void userSelectsRetainedPublicationExecutesTextAndMediaAndSavesAuthoredResult() throws Exception {
+        Path root = temporaryDirectory.resolve("authored-examination");
+        var application = AuthoredRuntimeTestSupport.open(root);
+        var media = application.adminMediaService().importImage(
+                AuthoredRuntimeTestSupport.image(root.resolve("source.png")));
+        var text = AuthoredRuntimeTestSupport.question(application, "Text examination question",
+                AuthoredQuestionType.THEORETICAL, Optional.empty(), Optional.empty());
+        var image = AuthoredRuntimeTestSupport.question(application, "Image examination question",
+                AuthoredQuestionType.IMAGE_BASED, Optional.of(media.mediaId()), Optional.of(media.mediaId()));
+        var publication = publishExamination(application, List.of(text, image),
+                Optional.empty(), OptionalInt.of(100));
+        application.adminAssessmentService().createDraftAssessment("Draft-only hidden", Optional.empty());
+        var archived = AuthoredRuntimeTestSupport.publish(application, List.of(text));
+        application.adminAssessmentService().archiveAssessment(archived.assessmentId());
+        application.adminAssessmentService().createNextDraft(publication.assessmentId());
+        var user = application.userRepository().create(new NewUser(
+                "examination-user", "Examination user", "fixture-password-hash", UserRole.USER,
+                Instant.parse("2030-01-01T00:00:00Z")));
+        application.currentUserSession().login(AuthenticatedUser.from(user));
+        var clock = new MutableClock(Instant.parse("2030-01-01T00:00:00Z"));
+        ExaminationUi ui = openExaminationUi(root, application, clock);
+        AtomicReference<Parent> questionRoot = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Parent entry = ui.stage().getScene().getRoot();
+                assertTrue(control(entry, "#generatedSourceButton", RadioButton.class).isSelected());
+                assertEquals("10", control(entry, "#questionCountLabel", Label.class).getText());
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                ListView<?> list = control(entry, "#publishedAssessmentList", ListView.class);
+                assertEquals(List.of(publication), list.getItems());
+                list.getSelectionModel().select(0);
+                assertEquals("2", control(entry, "#questionCountLabel", Label.class).getText());
+                assertEquals(MessageFormat.format(RESOURCES.getString("examination.authored.selected"),
+                        publication.title(), 1), control(entry, "#selectedAssessmentLabel", Label.class).getText());
+                assertFalse(control(entry, "#selectedAssessmentLabel", Label.class).getText()
+                        .contains(publication.versionId()));
+                control(entry, "#startExaminationButton", Button.class).fire();
+                Parent question = ui.stage().getScene().getRoot();
+                question.applyCss();
+                question.layout();
+                questionRoot.set(question);
+                assertEquals(publication.versionId(), ui.coordinator().executionDescriptor().orElseThrow()
+                        .assessmentProvenance().orElseThrow().versionId());
+                assertFalse(control(question, "#remainingTimeLabel", Label.class).isVisible());
+                assertEquals("Text examination question\nChoose one answer",
+                        control(question, "#promptLabel", Label.class).getText());
+                selectQuestionOption(question, ui.coordinator().currentQuestion().correctAnswerId());
+                control(question, "#submitButton", Button.class).fire();
+                assertFalse(control(question, "#feedbackLabel", Label.class).isVisible());
+                control(question, "#nextButton", Button.class).fire();
+                assertEquals("Image examination question\nChoose one answer",
+                        control(question, "#promptLabel", Label.class).getText());
+            });
+            awaitFxCondition(() -> !control(questionRoot.get(), "#subjectLoadingIndicator",
+                    javafx.scene.control.ProgressIndicator.class).isVisible()
+                    && questionRoot.get().lookupAll(".question-option-image").stream()
+                            .flatMap(node -> ((StackPane) node).getChildren().stream())
+                            .filter(javafx.scene.control.ProgressIndicator.class::isInstance)
+                            .noneMatch(javafx.scene.Node::isVisible));
+            onFxThread(() -> {
+                Parent question = questionRoot.get();
+                assertEquals(3.0, control(question, "#subjectImageView", ImageView.class).getImage().getWidth());
+                assertEquals(2, questionOptions(question).stream().filter(option -> option.getGraphic() != null).count());
+                selectQuestionOption(question, ui.coordinator().currentQuestion().correctAnswerId());
+                control(question, "#submitButton", Button.class).fire();
+                assertFalse(control(question, "#feedbackLabel", Label.class).isVisible());
+                control(question, "#nextButton", Button.class).fire();
+                Parent result = ui.stage().getScene().getRoot();
+                assertEquals("2", control(result, "#correctCountLabel", Label.class).getText());
+                assertEquals("0", control(result, "#incorrectCountLabel", Label.class).getText());
+                assertEquals(RESOURCES.getString("examination.result.passed"),
+                        control(result, "#passOutcomeLabel", Label.class).getText());
+                assertFalse(control(result, "#timeoutLabel", Label.class).isVisible());
+                assertTrue(control(result, "#assessmentTitleLabel", Label.class).getText().contains(publication.title()));
+                var saved = application.resultRepository().findById(ui.coordinator().session().orElseThrow().id())
+                        .orElseThrow();
+                assertEquals(user.id(), saved.userId());
+                assertEquals(ua.passporttrainer.model.AssessmentSource.AUTHORED, saved.assessmentSource());
+                assertEquals(publication.versionId(), saved.assessmentProvenance().orElseThrow().versionId());
+                assertEquals(2, saved.correctAnswers());
+            });
+        } finally {
+            onFxThread(ui.stage()::close);
+        }
+    }
+
+    @Test
+    void anonymousTimedAuthoredExaminationKeepsDeadlineAcrossViewRefreshAndPersistsTimeout() throws Exception {
+        Path root = temporaryDirectory.resolve("timed-authored-examination");
+        var application = AuthoredRuntimeTestSupport.open(root);
+        var publication = publishExamination(application, AuthoredRuntimeTestSupport.questions(application, 2),
+                Optional.of(Duration.ofSeconds(5)), OptionalInt.of(50));
+        application.currentUserSession().logout();
+        Instant start = Instant.parse("2030-01-01T00:00:00Z");
+        var clock = new MutableClock(start);
+        ExaminationUi ui = openExaminationUi(root, application, clock);
+        AtomicReference<QuestionController> controller = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Parent entry = ui.stage().getScene().getRoot();
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                control(entry, "#publishedAssessmentList", ListView.class).getSelectionModel().select(0);
+                control(entry, "#startExaminationButton", Button.class).fire();
+                Parent firstQuestion = ui.stage().getScene().getRoot();
+                firstQuestion.applyCss();
+                firstQuestion.layout();
+                assertEquals(start.plusSeconds(5), ui.coordinator().deadline().orElseThrow());
+                assertEquals(MessageFormat.format(RESOURCES.getString("examination.remainingTime"), "0:05"),
+                        control(firstQuestion, "#remainingTimeLabel", Label.class).getText());
+                selectQuestionOption(firstQuestion, ui.coordinator().currentQuestion().correctAnswerId());
+                control(firstQuestion, "#submitButton", Button.class).fire();
+                control(firstQuestion, "#nextButton", Button.class).fire();
+                clock.advance(Duration.ofSeconds(2));
+                ui.navigation().replace(View.QUESTION, QuestionController.class, controller::set);
+                Parent restored = ui.stage().getScene().getRoot();
+                assertNotSame(firstQuestion, restored);
+                assertEquals(start.plusSeconds(5), ui.coordinator().deadline().orElseThrow());
+                assertEquals(MessageFormat.format(RESOURCES.getString("examination.remainingTime"), "0:03"),
+                        control(restored, "#remainingTimeLabel", Label.class).getText());
+                clock.advance(Duration.ofSeconds(3));
+                controller.get().refreshRemainingTime();
+                Parent result = ui.stage().getScene().getRoot();
+                assertNotSame(restored, result);
+                assertEquals("1", control(result, "#correctCountLabel", Label.class).getText());
+                assertEquals("1", control(result, "#incorrectCountLabel", Label.class).getText());
+                assertEquals("2", control(result, "#totalCountLabel", Label.class).getText());
+                assertEquals(RESOURCES.getString("examination.result.passed"),
+                        control(result, "#passOutcomeLabel", Label.class).getText());
+                assertTrue(control(result, "#timeoutLabel", Label.class).isVisible());
+                assertEquals(ua.passporttrainer.model.QuizCompletionReason.TIMED_OUT,
+                        ui.coordinator().completion().orElseThrow().reason());
+                var saved = application.resultRepository().findById(ui.coordinator().session().orElseThrow().id())
+                        .orElseThrow();
+                assertNull(saved.userId());
+                assertEquals(publication.versionId(), saved.assessmentProvenance().orElseThrow().versionId());
+                assertEquals(start.plusSeconds(5), saved.completedAt());
+                controller.get().refreshRemainingTime();
+                assertSame(result, ui.stage().getScene().getRoot());
+                assertEquals(saved, application.resultRepository().findById(saved.id()).orElseThrow());
+            });
+        } finally {
+            onFxThread(ui.stage()::close);
+        }
+    }
+
+    @Test
+    void authoredEntryRetainsExactSelectionAndLocalizesStaleMediaAndArchiveFailures() throws Exception {
+        Path root = temporaryDirectory.resolve("authored-start-failures");
+        var application = AuthoredRuntimeTestSupport.open(root);
+        var administrator = application.currentUserSession().current().orElseThrow();
+        var media = application.adminMediaService().importImage(
+                AuthoredRuntimeTestSupport.image(root.resolve("source.png")));
+        Path managedFile = application.managedMediaResolver().resolve(media,
+                ua.passporttrainer.media.ManagedMediaResolver.ChecksumPolicy.TRUST_IMMUTABLE_STORAGE);
+        var question = AuthoredRuntimeTestSupport.question(application, "Required image",
+                AuthoredQuestionType.IMAGE_BASED, Optional.of(media.mediaId()), Optional.empty());
+        var publication = publishExamination(application, List.of(question),
+                Optional.empty(), OptionalInt.empty());
+        application.currentUserSession().logout();
+        ExaminationUi ui = openExaminationUi(root, application,
+                new MutableClock(Instant.parse("2030-01-01T00:00:00Z")));
+        try {
+            onFxThread(() -> {
+                Parent entry = ui.stage().getScene().getRoot();
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                ListView<?> list = control(entry, "#publishedAssessmentList", ListView.class);
+                list.getSelectionModel().select(0);
+                application.currentUserSession().login(administrator);
+                application.adminAssessmentService().createNextDraft(publication.assessmentId());
+                var newer = application.adminAssessmentService().publish(publication.assessmentId());
+                application.currentUserSession().logout();
+                control(entry, "#startExaminationButton", Button.class).fire();
+                assertSame(entry, ui.stage().getScene().getRoot());
+                assertEquals(RESOURCES.getString("examination.authored.error.stale"),
+                        control(entry, "#errorLabel", Label.class).getText());
+                assertTrue(ui.coordinator().session().isEmpty());
+                control(entry, "#refreshAssessmentsButton", Button.class).fire();
+                assertNull(list.getSelectionModel().getSelectedItem());
+                assertTrue(control(entry, "#startExaminationButton", Button.class).isDisabled());
+                assertEquals(List.of(newer), list.getItems());
+                list.getSelectionModel().select(0);
+                Files.write(managedFile, new byte[] {1, 2, 3});
+                control(entry, "#startExaminationButton", Button.class).fire();
+                assertEquals(RESOURCES.getString("examination.authored.error.checksum"),
+                        control(entry, "#errorLabel", Label.class).getText());
+                assertSame(entry, ui.stage().getScene().getRoot());
+                Files.delete(managedFile);
+                control(entry, "#startExaminationButton", Button.class).fire();
+                assertEquals(RESOURCES.getString("examination.authored.error.mediaMissing"),
+                        control(entry, "#errorLabel", Label.class).getText());
+                application.currentUserSession().login(administrator);
+                application.adminAssessmentService().archiveAssessment(publication.assessmentId());
+                application.currentUserSession().logout();
+                control(entry, "#startExaminationButton", Button.class).fire();
+                assertEquals(RESOURCES.getString("examination.authored.error.archived"),
+                        control(entry, "#errorLabel", Label.class).getText());
+                assertTrue(ui.coordinator().session().isEmpty());
+                assertTrue(ui.coordinator().executionDescriptor().isEmpty());
+                control(entry, "#refreshAssessmentsButton", Button.class).fire();
+                assertTrue(list.getItems().isEmpty());
+                assertTrue(control(entry, "#startExaminationButton", Button.class).isDisabled());
+            });
+        } finally {
+            onFxThread(ui.stage()::close);
+        }
+    }
+
+    @Test
+    void authoredEntryLocalizesQueryAndProvisioningOutagesWithoutStartingAnotherSource() throws Exception {
+        Path root = temporaryDirectory.resolve("authored-entry-outage");
+        var application = ua.passporttrainer.service.AuthoredRuntimeTestSupport.open(root);
+        var publication = publishExamination(application,
+                ua.passporttrainer.service.AuthoredRuntimeTestSupport.questions(application, 1),
+                Optional.empty(), OptionalInt.empty());
+        application.currentUserSession().logout();
+        var connections = new SQLiteConnectionProvider(root.resolve("application.sqlite"));
+        var repository = new ua.passporttrainer.repository.sqlite.SQLiteAssessmentRepository(connections);
+        AtomicBoolean unavailable = new AtomicBoolean(true);
+        var failingRepository = (ua.passporttrainer.repository.AssessmentRepository)
+                java.lang.reflect.Proxy.newProxyInstance(
+                        ua.passporttrainer.repository.AssessmentRepository.class.getClassLoader(),
+                        new Class<?>[] {ua.passporttrainer.repository.AssessmentRepository.class},
+                        (proxy, method, arguments) -> {
+                            if (unavailable.get()) {
+                                throw new RepositoryAccessException("Private storage path and assessment identity");
+                            }
+                            try {
+                                return method.invoke(repository, arguments);
+                            } catch (java.lang.reflect.InvocationTargetException failure) {
+                                throw failure.getCause();
+                            }
+                        });
+        var query = new PublishedAssessmentQueryService(failingRepository,
+                new ua.passporttrainer.repository.sqlite.SQLiteQuestionVersionRepository(connections));
+        ExaminationUi ui = openExaminationUi(root, application,
+                new MutableClock(Instant.parse("2030-01-01T00:00:00Z")), query);
+        try {
+            onFxThread(() -> {
+                Parent entry = ui.stage().getScene().getRoot();
+                assertEquals(RESOURCES.getString("examination.authored.error.load"),
+                        control(entry, "#errorLabel", Label.class).getText());
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                assertTrue(control(entry, "#startExaminationButton", Button.class).isDisabled());
+                unavailable.set(false);
+                control(entry, "#refreshAssessmentsButton", Button.class).fire();
+                ListView<?> list = control(entry, "#publishedAssessmentList", ListView.class);
+                assertEquals(List.of(publication), list.getItems());
+                list.getSelectionModel().select(0);
+                unavailable.set(true);
+                control(entry, "#startExaminationButton", Button.class).fire();
+                assertEquals(RESOURCES.getString("examination.authored.error.load"),
+                        control(entry, "#errorLabel", Label.class).getText());
+                assertSame(entry, ui.stage().getScene().getRoot());
+                assertTrue(ui.coordinator().session().isEmpty());
+                assertTrue(ui.coordinator().executionDescriptor().isEmpty());
+            });
+        } finally {
+            onFxThread(ui.stage()::close);
+        }
     }
 
     @Test
@@ -216,11 +484,8 @@ class CatalogueUiSmokeTest {
             onFxThread(() -> {
                 Stage stage = new Stage();
                 stageReference.set(stage);
-                var factory = ApplicationControllerFactory.available(
-                        catalogue, coordinator, application.examResultService(), application.accountSessionService(),
-                        application.currentUserResultsService(), Optional.empty(), Optional.empty(),
-                        locator, mode -> true, RESOURCES
-                );
+                var factory = ApplicationControllerFactory.available(catalogue, coordinator, application.examResultService(), application.accountSessionService(), application.currentUserResultsService(), application.publishedAssessmentQueryService(), Optional.empty(), Optional.empty(),
+                locator, mode -> true, RESOURCES);
                 var navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.QUESTION);
                 stage.setWidth(900);
@@ -296,17 +561,10 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        catalogue,
-                        coordinator,
-                        application.examResultService(),
-                        application.accountSessionService(),
-                        application.currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(temporaryDirectory),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(catalogue, coordinator, application.examResultService(), application.accountSessionService(), application.currentUserResultsService(), application.publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(temporaryDirectory),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(
                         application.accountSessionService().initialAdministratorRequired()
@@ -405,17 +663,10 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        catalogue,
-                        coordinator,
-                        application.examResultService(),
-                        application.accountSessionService(),
-                        application.currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(temporaryDirectory),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(catalogue, coordinator, application.examResultService(), application.accountSessionService(), application.currentUserResultsService(), application.publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(temporaryDirectory),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.LOGIN);
                 stage.show();
@@ -499,19 +750,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             stageReference.set(stage);
-            ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                    catalogue,
-                    coordinator,
-                    application.examResultService(),
-                    application.accountSessionService(),
-                    application.currentUserResultsService(),
-                    Optional.empty(),
-                    new FileSystemPassportImageLocator(
-                            Path.of("Зразки паспортних документів")
-                    ),
-                    ignored -> true,
-                    RESOURCES
-            );
+            ApplicationControllerFactory factory = ApplicationControllerFactory.available(catalogue, coordinator, application.examResultService(), application.accountSessionService(), application.currentUserResultsService(), application.publishedAssessmentQueryService(), Optional.empty(),
+            new FileSystemPassportImageLocator(
+                    Path.of("Зразки паспортних документів")
+            ),
+            ignored -> true,
+            RESOURCES);
             NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
             navigation.show(View.LOGIN);
             stage.show();
@@ -679,19 +923,12 @@ class CatalogueUiSmokeTest {
                 NavigationService navigation = new NavigationService(
                         stage,
                         RESOURCES,
-                        ApplicationControllerFactory.available(
-                                catalogue,
-                                coordinator,
-                                examResultService(),
-                                accountAccess,
-                                currentUserResultsService(),
-                                Optional.empty(),
-                                new FileSystemPassportImageLocator(
-                                        Path.of("Зразки паспортних документів")
-                                ),
-                                ignored -> confirmations.removeFirst(),
-                                RESOURCES
-                        )
+                        ApplicationControllerFactory.available(catalogue, coordinator, examResultService(), accountAccess, currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
+                        ignored -> confirmations.removeFirst(),
+                        RESOURCES)
                 );
                 navigation.show(View.MODE_SELECTION);
                 stage.show();
@@ -734,19 +971,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        sessionCoordinator(context),
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(
-                                Path.of("Зразки паспортних документів")
-                        ),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(
+                        Path.of("Зразки паспортних документів")
+                ),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.START);
                 stage.show();
@@ -836,19 +1066,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        sessionCoordinator(context),
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(
-                                Path.of("Зразки паспортних документів")
-                        ),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(
+                        Path.of("Зразки паспортних документів")
+                ),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.START);
                 Parent startRoot = stage.getScene().getRoot();
@@ -900,17 +1123,10 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        sessionCoordinator(context),
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(emptyAssetRoot),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(emptyAssetRoot),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(
                         View.PASSPORT_DETAILS,
@@ -995,19 +1211,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        sessionCoordinator(context),
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(
-                                Path.of("Зразки паспортних документів")
-                        ),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(
+                        Path.of("Зразки паспортних документів")
+                ),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(
                         View.PASSPORT_DETAILS,
@@ -1055,19 +1264,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        sessionCoordinator(context),
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(
-                                Path.of("Зразки паспортних документів")
-                        ),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(
+                        Path.of("Зразки паспортних документів")
+                ),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.START);
                 stage.show();
@@ -1163,19 +1365,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        sessionCoordinator(context),
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(
-                                Path.of("Зразки паспортних документів")
-                        ),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(
+                        Path.of("Зразки паспортних документів")
+                ),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.START);
                 stage.show();
@@ -1291,17 +1486,10 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        sessionCoordinator(context),
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(temporaryDirectory),
-                        ignored -> true,
-                        resourcesWithoutMapGroupLabel()
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(temporaryDirectory),
+                ignored -> true,
+                resourcesWithoutMapGroupLabel());
                 NavigationService navigation = new NavigationService(
                         stage, resourcesWithoutMapGroupLabel(), factory
                 );
@@ -1365,19 +1553,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        coordinator,
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(
-                                Path.of("Зразки паспортних документів")
-                        ),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, coordinator, examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(
+                        Path.of("Зразки паспортних документів")
+                ),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.START);
                 stage.show();
@@ -1473,17 +1654,10 @@ class CatalogueUiSmokeTest {
                 NavigationService navigation = new NavigationService(
                         stage,
                         RESOURCES,
-                        ApplicationControllerFactory.available(
-                                context,
-                                sessionCoordinator(context),
-                                examResultService(),
-                                accountSessionService(),
-                                currentUserResultsService(),
-                                Optional.empty(),
-                                new FileSystemPassportImageLocator(temporaryDirectory),
-                                ignored -> true,
-                                RESOURCES
-                        )
+                        ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                        new FileSystemPassportImageLocator(temporaryDirectory),
+                        ignored -> true,
+                        RESOURCES)
                 );
                 navigation.show(
                         View.LEARNING_BROWSER,
@@ -1636,19 +1810,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             stageReference.set(stage);
-            ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                    context,
-                    coordinator,
-                    new ExamResultService(resultRepository),
-                    accountSessionService(),
-                    currentUserResultsService(),
-                    Optional.empty(),
-                    new FileSystemPassportImageLocator(
-                            Path.of("Зразки паспортних документів")
-                    ),
-                    ignored -> true,
-                    RESOURCES
-            );
+            ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, coordinator, new ExamResultService(resultRepository), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+            new FileSystemPassportImageLocator(
+                    Path.of("Зразки паспортних документів")
+            ),
+            ignored -> true,
+            RESOURCES);
             NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
             navigationReference.set(navigation);
             navigation.show(View.START);
@@ -1768,19 +1935,12 @@ class CatalogueUiSmokeTest {
             NavigationService navigation = new NavigationService(
                     stage,
                     RESOURCES,
-                    ApplicationControllerFactory.available(
-                            context,
-                            coordinator,
-                            examResultService(),
-                            accountSessionService(),
-                            currentUserResultsService(),
-                            Optional.empty(),
-                            new FileSystemPassportImageLocator(
-                                    Path.of("Зразки паспортних документів")
-                            ),
-                            ignored -> confirmationAnswers.removeFirst(),
-                            RESOURCES
-                    )
+                    ApplicationControllerFactory.available(context, coordinator, examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                    new FileSystemPassportImageLocator(
+                            Path.of("Зразки паспортних документів")
+                    ),
+                    ignored -> confirmationAnswers.removeFirst(),
+                    RESOURCES)
             );
             navigation.show(View.MODE_SELECTION);
             stage.show();
@@ -1845,19 +2005,12 @@ class CatalogueUiSmokeTest {
                 NavigationService navigation = new NavigationService(
                         stage,
                         RESOURCES,
-                        ApplicationControllerFactory.available(
-                                context,
-                                coordinator,
-                                examResultService(),
-                                accountSessionService(),
-                                currentUserResultsService(),
-                                Optional.empty(),
-                                new FileSystemPassportImageLocator(
-                                        Path.of("Зразки паспортних документів")
-                                ),
-                                ignored -> true,
-                                RESOURCES
-                        )
+                        ApplicationControllerFactory.available(context, coordinator, examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
+                        ignored -> true,
+                        RESOURCES)
                 );
                 navigation.show(View.MODE_SELECTION);
                 stage.show();
@@ -1904,19 +2057,12 @@ class CatalogueUiSmokeTest {
                 NavigationService navigation = new NavigationService(
                         stage,
                         RESOURCES,
-                        ApplicationControllerFactory.available(
-                                context,
-                                coordinator,
-                                examResultService(),
-                                accountSessionService(),
-                                currentUserResultsService(),
-                                Optional.empty(),
-                                new FileSystemPassportImageLocator(
-                                        Path.of("Зразки паспортних документів")
-                                ),
-                                ignored -> true,
-                                RESOURCES
-                        )
+                        ApplicationControllerFactory.available(context, coordinator, examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                        new FileSystemPassportImageLocator(
+                                Path.of("Зразки паспортних документів")
+                        ),
+                        ignored -> true,
+                        RESOURCES)
                 );
                 navigation.show(View.MODE_SELECTION);
                 stage.show();
@@ -2136,19 +2282,12 @@ class CatalogueUiSmokeTest {
         onFxThread(() -> {
             Stage stage = new Stage();
             try {
-                ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                        context,
-                        coordinator,
-                        examResultService(),
-                        accountSessionService(),
-                        currentUserResultsService(),
-                        Optional.empty(),
-                        new FileSystemPassportImageLocator(
-                                Path.of("Зразки паспортних документів")
-                        ),
-                        ignored -> true,
-                        RESOURCES
-                );
+                ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, coordinator, examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                new FileSystemPassportImageLocator(
+                        Path.of("Зразки паспортних документів")
+                ),
+                ignored -> true,
+                RESOURCES);
                 NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
                 navigation.show(View.START);
                 stage.show();
@@ -2253,17 +2392,10 @@ class CatalogueUiSmokeTest {
                 NavigationService navigation = new NavigationService(
                         stage,
                         RESOURCES,
-                        ApplicationControllerFactory.available(
-                                context,
-                                sessionCoordinator(context),
-                                examResultService(),
-                                accountSessionService(),
-                                currentUserResultsService(),
-                                Optional.empty(),
-                                new FileSystemPassportImageLocator(temporaryDirectory),
-                                ignored -> true,
-                                RESOURCES
-                        )
+                        ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                        new FileSystemPassportImageLocator(temporaryDirectory),
+                        ignored -> true,
+                        RESOURCES)
                 );
                 navigation.show(View.START);
                 Parent startRoot = stage.getScene().getRoot();
@@ -2291,17 +2423,10 @@ class CatalogueUiSmokeTest {
                 NavigationService navigation = new NavigationService(
                         stage,
                         RESOURCES,
-                        ApplicationControllerFactory.available(
-                                context,
-                                sessionCoordinator(context),
-                                examResultService(),
-                                accountSessionService(),
-                                currentUserResultsService(),
-                                Optional.empty(),
-                                new FileSystemPassportImageLocator(temporaryDirectory),
-                                ignored -> true,
-                                RESOURCES
-                        )
+                        ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                        new FileSystemPassportImageLocator(temporaryDirectory),
+                        ignored -> true,
+                        RESOURCES)
                 );
                 navigation.show(View.START);
                 Parent startRoot = stage.getScene().getRoot();
@@ -2333,17 +2458,10 @@ class CatalogueUiSmokeTest {
                 NavigationService navigation = new NavigationService(
                         stage,
                         RESOURCES,
-                        ApplicationControllerFactory.available(
-                                context,
-                                sessionCoordinator(context),
-                                examResultService(),
-                                accountSessionService(),
-                                currentUserResultsService(),
-                                Optional.empty(),
-                                new FileSystemPassportImageLocator(temporaryDirectory),
-                                ignored -> true,
-                                RESOURCES
-                        )
+                        ApplicationControllerFactory.available(context, sessionCoordinator(context), examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+                        new FileSystemPassportImageLocator(temporaryDirectory),
+                        ignored -> true,
+                        RESOURCES)
                 );
                 navigation.show(View.START);
                 navigation.show(View.CATALOGUE);
@@ -3405,26 +3523,19 @@ class CatalogueUiSmokeTest {
                         QuizSessionCoordinator.ANONYMOUS_USER_ID
                 )
         );
-        return ApplicationControllerFactory.available(
-                catalogue,
-                coordinator,
-                application.examResultService(),
-                application.accountSessionService(),
-                application.currentUserResultsService(),
-                Optional.of(new AdminQuestionBankUiDependencies(
-                        application.adminQuestionService(),
-                        application.adminMediaService(),
-                        mediaSourceChooser,
-                        archiveConfirmation
-                )),
-                Optional.of(new AdminAssessmentUiDependencies(
-                        application.adminAssessmentService(),
-                        actionConfirmation
-                )),
-                new FileSystemPassportImageLocator(assetRoot),
-                ignored -> true,
-                RESOURCES
-        );
+        return ApplicationControllerFactory.available(catalogue, coordinator, application.examResultService(), application.accountSessionService(), application.currentUserResultsService(), application.publishedAssessmentQueryService(), Optional.of(new AdminQuestionBankUiDependencies(
+                application.adminQuestionService(),
+                application.adminMediaService(),
+                mediaSourceChooser,
+                archiveConfirmation
+        )),
+        Optional.of(new AdminAssessmentUiDependencies(
+                application.adminAssessmentService(),
+                actionConfirmation
+        )),
+        new FileSystemPassportImageLocator(assetRoot),
+        ignored -> true,
+        RESOURCES);
     }
 
     private static ApplicationControllerFactory assessmentBuilderFactory(
@@ -3439,21 +3550,14 @@ class CatalogueUiSmokeTest {
                         QuizSessionCoordinator.ANONYMOUS_USER_ID
                 )
         );
-        return ApplicationControllerFactory.available(
-                catalogue,
-                coordinator,
-                application.examResultService(),
-                application.accountSessionService(),
-                application.currentUserResultsService(),
-                Optional.empty(),
-                Optional.of(new AdminAssessmentUiDependencies(
-                        application.adminAssessmentService(),
-                        actionConfirmation
-                )),
-                new FileSystemPassportImageLocator(assetRoot),
-                ignored -> true,
-                RESOURCES
-        );
+        return ApplicationControllerFactory.available(catalogue, coordinator, application.examResultService(), application.accountSessionService(), application.currentUserResultsService(), application.publishedAssessmentQueryService(), Optional.empty(),
+        Optional.of(new AdminAssessmentUiDependencies(
+                application.adminAssessmentService(),
+                actionConfirmation
+        )),
+        new FileSystemPassportImageLocator(assetRoot),
+        ignored -> true,
+        RESOURCES);
     }
 
     private static AssessmentActionConfirmation alwaysConfirmAssessments() {
@@ -3510,22 +3614,15 @@ class CatalogueUiSmokeTest {
                         QuizSessionCoordinator.ANONYMOUS_USER_ID
                 )
         );
-        return ApplicationControllerFactory.available(
-                catalogue,
-                coordinator,
-                application.examResultService(),
-                application.accountSessionService(),
-                application.currentUserResultsService(),
-                Optional.of(new AdminQuestionBankUiDependencies(
-                        application.adminQuestionService(),
-                        application.adminMediaService(),
-                        mediaSourceChooser,
-                        archiveConfirmation
-                )),
-                new FileSystemPassportImageLocator(assetRoot),
-                ignored -> true,
-                RESOURCES
-        );
+        return ApplicationControllerFactory.available(catalogue, coordinator, application.examResultService(), application.accountSessionService(), application.currentUserResultsService(), application.publishedAssessmentQueryService(), Optional.of(new AdminQuestionBankUiDependencies(
+                application.adminQuestionService(),
+                application.adminMediaService(),
+                mediaSourceChooser,
+                archiveConfirmation
+        )),
+        new FileSystemPassportImageLocator(assetRoot),
+        ignored -> true,
+        RESOURCES);
     }
 
     private static User loginAdministrator(
@@ -3589,24 +3686,17 @@ class CatalogueUiSmokeTest {
         );
     }
 
-    private static TrainingUi openTrainingConfiguration(
+    private TrainingUi openTrainingConfiguration(
             CatalogueApplicationContext context,
             QuizSessionCoordinator coordinator,
             PassportImageLocator imageLocator,
             SessionAbandonmentConfirmation abandonmentConfirmation
     ) {
         Stage stage = new Stage();
-        ApplicationControllerFactory factory = ApplicationControllerFactory.available(
-                context,
-                coordinator,
-                examResultService(),
-                accountSessionService(),
-                currentUserResultsService(),
-                Optional.empty(),
-                imageLocator,
-                abandonmentConfirmation,
-                RESOURCES
-        );
+        ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, coordinator, examResultService(), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
+        imageLocator,
+        abandonmentConfirmation,
+        RESOURCES);
         NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
         navigation.show(View.START);
         stage.show();
@@ -3691,6 +3781,72 @@ class CatalogueUiSmokeTest {
                 sessionIds::getAndIncrement,
                 seeds::getAndIncrement
         );
+    }
+
+    private static AssessmentVersion publishExamination(
+            ApplicationDatabaseContext application, List<QuestionVersion> questions,
+            Optional<Duration> duration, OptionalInt threshold
+    ) {
+        String id = application.adminAssessmentService().createDraftAssessment(
+                "Published examination", Optional.of("An immutable authored attempt"))
+                .assessment().assessmentId();
+        for (var question : questions) application.adminAssessmentService().selectQuestion(id, question.versionId());
+        application.adminAssessmentService().configurePolicies(id, AssessmentOrderingPolicy.FIXED,
+                false, duration, threshold);
+        return application.adminAssessmentService().publish(id);
+    }
+
+    private ExaminationUi openExaminationUi(
+            Path root, ApplicationDatabaseContext application, MutableClock clock
+    ) throws Exception {
+        return openExaminationUi(root, application, clock, application.publishedAssessmentQueryService());
+    }
+
+    private ExaminationUi openExaminationUi(
+            Path root, ApplicationDatabaseContext application, MutableClock clock,
+            PublishedAssessmentQueryService publishedAssessments
+    ) throws Exception {
+        Path cataloguePath = root.resolve("runtime-catalogue.sqlite");
+        CatalogueTestSupport.importCatalogue(cataloguePath);
+        var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
+        var locator = new FileSystemPassportImageLocator(root);
+        AtomicLong ids = new AtomicLong(880);
+        var coordinator = new QuizSessionCoordinator(new RoutingQuestionSetProvider(
+                new GeneratedQuestionSetProvider(catalogue.quizGenerationService()),
+                new AuthoredQuestionSetProvider(publishedAssessments,
+                        application.mediaRepository(), application.managedMediaResolver(), locator)),
+                new QuizSessionLifecycleService(clock),
+                () -> application.currentUserSession().currentUserIdOr(0L), ids::incrementAndGet, () -> 123L);
+        AtomicReference<ExaminationUi> result = new AtomicReference<>();
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            var factory = ApplicationControllerFactory.available(
+                    catalogue, coordinator, application.examResultService(), application.accountSessionService(),
+                    application.currentUserResultsService(), publishedAssessments,
+                    Optional.empty(), Optional.empty(), locator, mode -> true, RESOURCES);
+            var navigation = new NavigationService(stage, RESOURCES, factory);
+            navigation.show(View.START);
+            stage.setWidth(1100);
+            stage.setHeight(800);
+            stage.show();
+            control(stage.getScene().getRoot(), "#modeSelectionButton", Button.class).fire();
+            control(stage.getScene().getRoot(), "#examinationButton", Button.class).fire();
+            result.set(new ExaminationUi(stage, navigation, coordinator));
+        });
+        return result.get();
+    }
+
+    private record ExaminationUi(Stage stage, NavigationService navigation, QuizSessionCoordinator coordinator) { }
+
+    private ua.passporttrainer.service.PublishedAssessmentQueryService publishedAssessmentQueryService() {
+        try {
+            return ApplicationDatabaseContext.open(
+                    temporaryDirectory.resolve("runtime-query.sqlite"),
+                    temporaryDirectory.resolve("runtime-query-media")
+            ).publishedAssessmentQueryService();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Temporary runtime query fixture could not open", failure);
+        }
     }
 
     private static ExamResultService examResultService() {

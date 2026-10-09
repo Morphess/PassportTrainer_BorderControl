@@ -7,7 +7,8 @@ import java.util.ResourceBundle;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import ua.passporttrainer.model.QuizSession;
+import ua.passporttrainer.model.QuestionSetExecutionDescriptor;
+import ua.passporttrainer.model.QuizSessionCompletion;
 import ua.passporttrainer.model.QuizSessionLifecycle;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
@@ -23,8 +24,13 @@ public final class ExaminationResultController {
     private final QuizSessionCoordinator sessionCoordinator;
     private final ExamResultService examResultService;
     private final ResourceBundle resources;
-    private QuizSession completedSession;
+    private QuizSessionCompletion completedAttempt;
+    private QuestionSetExecutionDescriptor executionDescriptor;
 
+    @FXML private Label assessmentTitleLabel;
+    @FXML private Label passThresholdLabel;
+    @FXML private Label passOutcomeLabel;
+    @FXML private Label timeoutLabel;
     @FXML
     private Label correctCountLabel;
     @FXML
@@ -71,22 +77,37 @@ public final class ExaminationResultController {
             throw new IllegalStateException("Examination result requires a completed session");
         }
 
-        completedSession = sessionCoordinator.session().orElseThrow();
-        ExaminationResultPresentation result = ExaminationResultPresentation.fromCompletedSession(
-                completedSession,
-                sessionCoordinator.visibleScore().orElseThrow()
-        );
+        completedAttempt = sessionCoordinator.completion().orElseThrow();
+        executionDescriptor = sessionCoordinator.executionDescriptor().orElseThrow();
+        ExaminationResultPresentation result = ExaminationResultPresentation.fromCompletion(
+                completedAttempt, executionDescriptor);
         correctCountLabel.setText(Integer.toString(result.correctCount()));
         incorrectCountLabel.setText(Integer.toString(result.incorrectCount()));
         totalCountLabel.setText(Integer.toString(result.totalCount()));
         percentageLabel.setText(MessageFormat.format(
-                resources.getString("examination.result.percentageValue"),
-                result.percentage()
+                resources.getString(result.publishedAssessmentDetails().isPresent()
+                        ? "examination.result.authoredPercentageValue" : "examination.result.percentageValue"),
+                result.publishedAssessmentDetails().isPresent() ? result.exactPercentage() : result.percentage()
         ));
         durationLabel.setText(MessageFormat.format(
                 resources.getString("examination.result.durationValue"),
                 result.durationSeconds()
         ));
+        setVisible(assessmentTitleLabel, result.publishedAssessmentDetails().isPresent());
+        result.publishedAssessmentDetails().ifPresent(details -> assessmentTitleLabel.setText(
+                MessageFormat.format(resources.getString("examination.authored.selected"),
+                        details.title(), details.versionNumber())));
+        setVisible(passThresholdLabel, result.passResult().isPresent());
+        setVisible(passOutcomeLabel, result.passResult().isPresent());
+        result.passResult().ifPresent(pass -> {
+            passThresholdLabel.setText(MessageFormat.format(
+                    resources.getString("examination.authored.threshold"), pass.thresholdPercent()));
+            passOutcomeLabel.setText(resources.getString(
+                    pass.passed() ? "examination.result.passed" : "examination.result.failed"));
+            passOutcomeLabel.getStyleClass().add(pass.passed() ? "feedback-correct" : "feedback-incorrect");
+        });
+        timeoutLabel.setText(resources.getString("examination.result.timedOut"));
+        setVisible(timeoutLabel, result.timedOut());
         persistResult();
     }
 
@@ -98,9 +119,9 @@ public final class ExaminationResultController {
     private void persistResult() {
         try {
             examResultService.saveExamResult(
-                    completedSession.id(),
-                    completedSession,
-                    sessionCoordinator.executionDescriptor().orElseThrow()
+                    completedAttempt.session().id(),
+                    completedAttempt,
+                    executionDescriptor
             );
             showPersistenceState("examination.result.saveSuccess", false);
             retrySaveButton.setVisible(false);
@@ -122,6 +143,11 @@ public final class ExaminationResultController {
         persistenceStatusLabel.getStyleClass().add(failure ? "error-label" : "support-label");
         persistenceStatusLabel.setVisible(true);
         persistenceStatusLabel.setManaged(true);
+    }
+
+    private static void setVisible(javafx.scene.Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
     }
 
     @FXML

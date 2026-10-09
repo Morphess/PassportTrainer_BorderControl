@@ -113,8 +113,7 @@ class AuthoredRuntimeFoundationTest {
         coordinator.submitAnswer(coordinator.currentQuestion().correctAnswerId());
         coordinator.advance();
         coordinator.submitAnswer(coordinator.currentQuestion().correctAnswerId());
-        var result = context.examResultService().saveExamResult(99L, coordinator.complete(),
-                coordinator.executionDescriptor().orElseThrow());
+        var result = context.examResultService().saveExamResult(99L, ua.passporttrainer.model.QuizSessionCompletion.answered(coordinator.complete()), coordinator.executionDescriptor().orElseThrow());
         assertEquals(AssessmentSource.AUTHORED, result.assessmentSource());
         assertEquals(2, result.correctAnswers());
         assertNull(result.userId());

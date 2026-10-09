@@ -2,7 +2,7 @@
 
 ## Мета
 
-Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Read-only catalogue/review tooling, catalogue/map/Learning/Training UI, generated Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14F.2 додає authored runtime foundation; authored Examination entry/time/pass UI, HYBRID execution, active-session persistence та Windows packaging залишаються майбутніми етапами.
+Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Catalogue/review tooling залишається read-only; catalogue/map/Learning/Training, generated/authored Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14F.3 виконує published authored assessments через спільний runtime; HYBRID execution, active-session persistence та Windows packaging залишаються майбутніми етапами.
 
 ## Шари та дозволені залежності
 
@@ -47,7 +47,7 @@ Model ──► only Java/JDK types (never JavaFX)
 
 ### `PassportTrainerApplication`
 
-JavaFX composition root визначає runtime locations, відкриває read-only `CatalogueApplicationContext` і writable `ApplicationDatabaseContext`, створює `PassportImageLocator`, generated/authored providers із `RoutingQuestionSetProvider`, один application-scoped coordinator, explicit controller factory та navigation. Application context owns read-only `PublishedAssessmentQueryService` окремо від authorization-aware Admin services. Existing mode-entry UI лишається generated-only; provider не створює session.
+JavaFX composition root визначає runtime locations, відкриває read-only `CatalogueApplicationContext` і writable `ApplicationDatabaseContext`, створює `PassportImageLocator`, generated/authored providers із `RoutingQuestionSetProvider`, один application-scoped coordinator, explicit controller factory та navigation. Application context owns read-only `PublishedAssessmentQueryService` окремо від authorization-aware Admin services. Training entry лишається generated; Examination пропонує generated або exact published authored definition. Provider не створює session.
 
 ### `NavigationService`
 
@@ -121,12 +121,14 @@ Map metadata використовує окремий stable `mapRegionId` namesp
 | `QuizGenerationRequest` | Immutable mode/count/options/type/scope/seed configuration однієї генерації. |
 | `QuizSessionConfiguration` | Immutable accepted mode/count/options/type/scope configuration до додавання technical session identity та seed. |
 | `QuestionSetRequest` / `QuizExecutionConfiguration` | Generic source definition плюс coordinator-owned runtime identity/mode/seed; generated configuration залишається окремим component. |
-| `QuestionSetExecutionDescriptor` | Required source/provenance/policy snapshot та numeric runtime-question → persistent QuestionVersion mapping; per-question mapping не persist-иться. |
+| `QuestionSetExecutionDescriptor` | Required source/provenance/policy/title/version snapshot та numeric runtime-question → persistent QuestionVersion mapping; display details і per-question mapping не persist-яться. |
 | `QuizSessionLifecycle` | Explicit application state `CREATED`, `ACTIVE` або `COMPLETED`. |
 | `QuizGenerationFailureReason` | Машинно-читані причини invalid request, недостатнього pool або distractors. |
 | `QuizQuestion` | Typed subject, typed options, stable correct-answer ID і семантичні invariants конкретного question type. |
 | `QuizSession` | Стан навчальної, тренувальної або екзаменаційної сесії. |
 | `QuizAnswer` | Stable selected-answer ID, час відповіді та результат її оцінювання. |
+| `QuizSessionCompletion` / `QuizCompletionReason` | Immutable completed session плюс authoritative `ANSWERED`/`TIMED_OUT` reason та optional deadline; normal completion не дозволяє missing answers. |
+| `AssessmentPassResult` | Pure optional post-completion inclusive threshold evaluation без DB state. |
 | `ExamResult` | Підсумок завершеного екзамену. |
 
 Допоміжний `QuizMode` відображає три режими: `LEARNING`, `TRAINING`, `EXAMINATION`.
@@ -244,9 +246,9 @@ Controller не будує filesystem paths і не сканує source collecti
 | `TrainingConfigurationFactory` | немає infrastructure dependencies | Перетворення прийнятих Training controls на immutable `QuizSessionConfiguration` з fixed option count 4 без дублювання generation rules. |
 | `ExaminationConfigurationFactory` | немає infrastructure dependencies | Створює fixed generated Examination configuration: 10 questions, 4 options, all four types, global scope. |
 | `QuestionSetProvider` / generated/authored/routing implementations | Existing generator або read-only publication/media boundaries | Generic `QuestionSetRequest` → validated ordered questions plus required descriptor; no lifecycle ownership, HYBRID explicitly unsupported. |
-| `QuizSessionLifecycleService` | `Clock` | Одноразове приймання stable answer ID, authoritative correctness, заборона duplicate/post-completion answer та завершення лише повністю answered session. |
-| `QuizSessionCoordinator` | Provider, unchanged lifecycle, identity/seed suppliers | Generic configuration/request; retained authoritative descriptor; unchanged CREATED → ACTIVE → COMPLETED, owner capture, feedback, restart and abandonment. |
-| `ExamResultService` | `ResultRepository` | Sole fully answered completed Examination writer; derives source/provenance from descriptor and maps anonymous `0L` to SQL NULL without schema changes. |
+| `QuizSessionLifecycleService` | `Clock` | Stable answer identity/correctness, duplicate/post-completion guards, full-answer normal completion та окремий typed Examination timeout без зміни `QuizSession`. |
+| `QuizSessionCoordinator` | Provider, lifecycle/Clock, identity/seed suppliers | Immutable request/descriptor/owner snapshot; одна deadline; synchronized answer/expiry/completion; CREATED → ACTIVE → COMPLETED, feedback, restart and abandonment. |
+| `ExamResultService` | `ResultRepository` | Sole typed normal/timeout Examination summary writer; source/provenance лише з retained descriptor; unanswered questions входять у total як incorrect; anonymous `0L` → SQL NULL, schema unchanged. |
 | `QuizGenerationService` | `PassportRepository`, `Clock`, injectable seeded `RandomGenerator` factory | Незмінні eligibility/scope/question/distractor/randomization/uniqueness rules; один algorithm path повертає questions для generated provider або full session для direct Stage 9 callers. |
 | `AuthenticationService` | `UserRepository`, `PasswordHasher`, `Clock` | Canonical username lookup, generic failure for unknown/wrong/inactive credentials, Argon2id verification та transparent rehash-on-login; повертає password-free principal. |
 | `UserAccountService` | `UserRepository`, `PasswordHasher`, `Clock` | First-run detection, atomic initial `ADMIN`, ordinary `USER`, password-confirmation/account validation, canonical username ownership, DB-generated create, mutable display name та soft deactivation. |
@@ -280,9 +282,17 @@ Managed runtime media resolve-иться з `VERIFY_SHA256` один раз на
 
 Authored FIXED зберігає persisted question order. SEEDED_RANDOM shuffle копії використовує `AuthoredOrdering.QUESTIONS = 0x415554485F515354`; option shuffle — `OPTIONS = 0x415554485F4F5054` та persistent QuestionVersion identity. Seed derivation: UTF-8 FNV-1a (`0xcbf29ce484222325`, prime `0x100000001b3`) XOR root/namespace, потім SplitMix64 finalizer (`0xbf58476d1ce4e5b9`, `0x94d049bb133111eb`, shifts 30/27/31). Fisher–Yates використовує `SplittableRandom`. Final numeric question IDs — 1..N; descriptor maps them to persistent versions. Generated seed/algorithm path не змінюється.
 
-`QuizQuestion` вимагає щонайменше два options з унікальними stable IDs, рівно одну correct option та type-specific shape. `QuizSession` перевіряє question/answer identity й correctness; lifecycle забороняє completion до повної відповіді. `ExamResult` зберігає canonical IDs, nullable user, assessment source/provenance, start/completion timestamps і correct/total counts; incorrect count, percentage та duration обчислюються. `AUTHORED`/`HYBRID` results вимагають immutable assessment ID/version.
+`QuizQuestion` вимагає щонайменше два options з унікальними stable IDs, рівно одну correct option та type-specific shape. `QuizSession` зберігає незмінні question/answer invariants. Normal lifecycle completion вимагає всіх відповідей; лише typed `QuizSessionCompletion` із reason `TIMED_OUT` дозволяє incomplete Examination summary. `ExamResult` зберігає canonical IDs, nullable user, descriptor-derived source/provenance, timestamps і correct/total counts; incorrect count, percentage та duration обчислюються. `AUTHORED`/`HYBRID` results вимагають immutable assessment ID/version.
 
-Для `EXAMINATION` coordinator повертає `QuizAnswerSubmissionResult.Accepted` без correctness/correct option і не показує score до `COMPLETED`; для `TRAINING` повертається authoritative `Feedback` і доступний active score. Lifecycle invariants спільні для режимів: duplicate/post-completion answers та early completion відхиляються, а `completedAt` з'являється лише після повного набору відповідей.
+Для `EXAMINATION` coordinator повертає `QuizAnswerSubmissionResult.Accepted` без correctness/correct option і не показує score до `COMPLETED`; для `TRAINING` повертається authoritative `Feedback` і доступний active score. Duplicate/post-completion answers та early normal completion відхиляються; timeout не послаблює normal completion rules.
+
+Stage 14F.3 використовує deadline `startedAt + immutable duration` лише для timed Examination та той самий lifecycle `Clock`. Boundary — `now < deadline`: на deadline відповідь уже не приймається. Synchronized coordinator завершує incomplete attempt один раз із `completedAt = deadline`, зберігає submitted answers та рахує unanswered як incorrect. Якщо останню відповідь прийнято до deadline, normal completion перемагає delayed poll/Finish і має timestamp цієї відповіді. `pollCompletion()`/`complete()` повертають retained completion; SQLite writer зберігає idempotency. Expired abandonment не викидає pending result.
+
+Published duration/title/version/threshold походять із retained descriptor, а не повторного читання mutable authoring state. JavaFX Timeline тільки викликає coordinator polling та показує non-negative remaining time; view replacement не змінює deadline, detached view зупиняє polling. Timeout reason і pass/fail — transient presentation state, не нові DB columns.
+
+Pass rule — exact inclusive `correct * 100 >= threshold * total` без rounded percentage. Threshold 0–100 включно; absent threshold не дає judgment. Authored result показує title/version, percentage до двох знаків, threshold/outcome і timeout indication; generated result зберігає попередній display та untimed policy.
+
+Existing Examination confirmation пропонує generated або published source через `PublishedAssessmentQueryService`. Selection утримує exact assessment/version; stale/archive/missing/checksum/query failures локалізовані без fallback/substitution. New draft не приховує retained publication; після start immutable questions/policies/owner не залежать від наступних authoring changes. Anonymous, USER та ADMIN виконують однаково; anonymous owner — SQL NULL. Result controller утримує completion/descriptor для save retry й не формує `AssessmentSource`.
 
 ## Quiz generation
 
@@ -303,7 +313,7 @@ Passive Learning використовує той самий `PassportRepository.
 
 Generated Training presentation відокремлена від JavaFX через `QuestionPresentationMapper`, `QuestionPresentation`, typed subject/option projections і `QuestionLayoutKind`. Stable option IDs залишаються internal control identity; `correctAnswerId` не входить до presentation contract. Image-card options мають лише нейтральні labels, а localized document-type names створюються mapper-ом. Generated image loading проходить тільки через `PassportImageLocator`; помилка блокує submission.
 
-Shared presentation не містить `correctAnswerId` або explanation до submission. `AUTHORED_FLEXIBLE` підтримує text prompt та independently optional prompt/option image URIs, не показує persistence IDs/paths і scroll-иться лише для authored content. Generated layouts лишаються незмінними. Duration/pass policies зберігаються у descriptor без enforcement у 14F.2; це scope 14F.3.
+Shared presentation не містить `correctAnswerId` або explanation до submission. `AUTHORED_FLEXIBLE` підтримує text prompt та independently optional prompt/option image URIs, не показує persistence IDs/paths і scroll-иться лише для authored content. Generated layouts лишаються незмінними. Stage 14F.3 виконує duration/pass policies у coordinator та pure result model, не в controllers.
 
 ## Типовий потік виклику
 
@@ -369,7 +379,7 @@ Stage 14E підтверджує `NavigationService`-owned START/list/editor/bui
 ## Що навмисно не реалізовано
 
 - persistent settings та active quiz-session persistence;
-- authored Examination selection/start and duration/pass UX (14F.3); HYBRID provider/composition and V008 (14F.4);
+- HYBRID provider/composition and V008 (14F.4);
 - explicit permissions matrix, global/Admin analytics dashboard та rankings/comparisons.
 
 Ці компоненти додаються окремими етапами без порушення зафіксованого напрямку залежностей.

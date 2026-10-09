@@ -1,5 +1,7 @@
 package ua.passporttrainer.service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -16,6 +18,9 @@ import ua.passporttrainer.model.QuestionSet;
 import ua.passporttrainer.model.QuizQuestion;
 import ua.passporttrainer.model.QuizSession;
 import ua.passporttrainer.model.QuizSessionLifecycle;
+import ua.passporttrainer.model.QuizCompletionReason;
+import ua.passporttrainer.model.QuizSessionCompletion;
+import ua.passporttrainer.model.QuizMode;
 
 /** Owns the single in-memory quiz session configured by the application. */
 public final class QuizSessionCoordinator {
@@ -35,6 +40,9 @@ public final class QuizSessionCoordinator {
     private int currentQuestionIndex = -1;
     private Long randomSeed;
     private QuestionSetExecutionDescriptor executionDescriptor;
+    private Instant deadline;
+    private Instant finalAnswerAcceptedAt;
+    private QuizSessionCompletion completion;
 
     public QuizSessionCoordinator(
             QuestionSetProvider questionSetProvider,
@@ -50,7 +58,7 @@ public final class QuizSessionCoordinator {
         this.randomSeedSupplier = Objects.requireNonNull(randomSeedSupplier, "randomSeedSupplier");
     }
 
-    public void configure(QuizExecutionConfiguration acceptedConfiguration) {
+    public synchronized void configure(QuizExecutionConfiguration acceptedConfiguration) {
         Objects.requireNonNull(acceptedConfiguration, "acceptedConfiguration");
         if (lifecycle == QuizSessionLifecycle.ACTIVE) {
             throw new IllegalStateException("Cannot replace configuration during an active session");
@@ -60,7 +68,7 @@ public final class QuizSessionCoordinator {
         lifecycle = QuizSessionLifecycle.CREATED;
     }
 
-    public QuizSession start() {
+    public synchronized QuizSession start() {
         requireLifecycle(QuizSessionLifecycle.CREATED);
         long userId = userIdSupplier.getAsLong();
         if (userId < ANONYMOUS_USER_ID) {
@@ -80,22 +88,30 @@ public final class QuizSessionCoordinator {
                 configuration.mode(),
                 questionSet.questions()
         );
+        Optional<Duration> duration = questionSet.executionDescriptor().policies().duration();
+        Instant startedDeadline = started.mode() == QuizMode.EXAMINATION && duration.isPresent()
+                ? started.startedAt().plus(duration.orElseThrow()) : null;
         session = started;
         currentQuestionIndex = 0;
         randomSeed = seed;
         executionDescriptor = questionSet.executionDescriptor();
+        deadline = startedDeadline;
         lifecycle = QuizSessionLifecycle.ACTIVE;
         return started;
     }
 
-    public QuizAnswerSubmissionResult submitAnswer(String selectedAnswerId) {
-        QuizSession activeSession = requireActiveSession();
+    public synchronized QuizAnswerSubmissionResult submitAnswer(String selectedAnswerId) {
+        Instant now = lifecycleService.instant();
+        QuizSession activeSession = requireActiveSession(now);
         QuizQuestion question = activeSession.questions().get(currentQuestionIndex);
-        session = lifecycleService.submitAnswer(activeSession, question.id(), selectedAnswerId);
+        session = lifecycleService.submitAnswer(activeSession, question.id(), selectedAnswerId, now);
         QuizAnswer acceptedAnswer = session.answers().getLast();
         int answeredCount = session.answers().size();
         int remainingCount = session.questions().size() - answeredCount;
         boolean completionReady = remainingCount == 0;
+        if (completionReady) {
+            finalAnswerAcceptedAt = now;
+        }
         QuizModePolicy policy = QuizModePolicy.forMode(session.mode());
         if (policy.immediateCorrectnessFeedback()) {
             return new QuizAnswerSubmissionResult.Feedback(
@@ -115,7 +131,7 @@ public final class QuizSessionCoordinator {
         );
     }
 
-    public QuizQuestion advance() {
+    public synchronized QuizQuestion advance() {
         QuizSession activeSession = requireActiveSession();
         QuizQuestion current = activeSession.questions().get(currentQuestionIndex);
         boolean answered = false;
@@ -135,13 +151,21 @@ public final class QuizSessionCoordinator {
         return activeSession.questions().get(currentQuestionIndex);
     }
 
-    public QuizSession complete() {
-        session = lifecycleService.completeSession(requireActiveSession());
-        lifecycle = QuizSessionLifecycle.COMPLETED;
+    public synchronized QuizSession complete() {
+        if (completion != null) {
+            return completion.session();
+        }
+        Instant now = lifecycleService.instant();
+        expireIfNecessary(now);
+        if (completion != null) {
+            return completion.session();
+        }
+        requireLifecycle(QuizSessionLifecycle.ACTIVE);
+        completeAnswered(deadline == null ? now : finalAnswerAcceptedAt);
         return session;
     }
 
-    public QuizSession restart() {
+    public synchronized QuizSession restart() {
         if (session == null || lifecycle == QuizSessionLifecycle.CREATED) {
             throw new IllegalStateException("There is no session to restart");
         }
@@ -150,17 +174,23 @@ public final class QuizSessionCoordinator {
         return start();
     }
 
-    public void abandon() {
+    public synchronized void abandon() {
+        if (lifecycle == QuizSessionLifecycle.ACTIVE && deadline != null) {
+            expireIfNecessary(lifecycleService.instant());
+            if (completion != null) {
+                return;
+            }
+        }
         clearSession();
         lifecycle = configuration == null ? null : QuizSessionLifecycle.CREATED;
     }
 
-    public QuizQuestion currentQuestion() {
+    public synchronized QuizQuestion currentQuestion() {
         QuizSession activeSession = requireActiveSession();
         return activeSession.questions().get(currentQuestionIndex);
     }
 
-    public QuizSessionProgress progress() {
+    public synchronized QuizSessionProgress progress() {
         if (session == null || lifecycle == QuizSessionLifecycle.CREATED) {
             throw new IllegalStateException("No session is available");
         }
@@ -175,7 +205,7 @@ public final class QuizSessionCoordinator {
         );
     }
 
-    public OptionalInt visibleScore() {
+    public synchronized OptionalInt visibleScore() {
         if (session == null || lifecycle == QuizSessionLifecycle.CREATED) {
             return OptionalInt.empty();
         }
@@ -195,31 +225,88 @@ public final class QuizSessionCoordinator {
         return OptionalInt.of(score);
     }
 
-    public Optional<QuizExecutionConfiguration> configuration() {
+    public synchronized Optional<QuizExecutionConfiguration> configuration() {
         return Optional.ofNullable(configuration);
     }
 
-    public Optional<QuizSessionLifecycle> lifecycle() {
+    public synchronized Optional<QuizSessionLifecycle> lifecycle() {
         return Optional.ofNullable(lifecycle);
     }
 
-    public Optional<QuizSession> session() {
+    public synchronized Optional<QuizSession> session() {
         return Optional.ofNullable(session);
     }
 
-    public OptionalInt currentQuestionIndex() {
+    public synchronized OptionalInt currentQuestionIndex() {
         return currentQuestionIndex < 0 ? OptionalInt.empty() : OptionalInt.of(currentQuestionIndex);
     }
 
-    public OptionalLong randomSeed() {
+    public synchronized OptionalLong randomSeed() {
         return randomSeed == null ? OptionalLong.empty() : OptionalLong.of(randomSeed);
     }
 
-    public Optional<QuestionSetExecutionDescriptor> executionDescriptor() {
+    public synchronized Optional<QuestionSetExecutionDescriptor> executionDescriptor() {
         return Optional.ofNullable(executionDescriptor);
     }
 
+    public synchronized Optional<Instant> deadline() {
+        return Optional.ofNullable(deadline);
+    }
+
+    public synchronized Optional<Duration> remainingTime() {
+        if (deadline == null) {
+            return Optional.empty();
+        }
+        if (completion != null) {
+            return Optional.of(Duration.ZERO);
+        }
+        Duration remaining = Duration.between(lifecycleService.instant(), deadline);
+        return Optional.of(remaining.isNegative() ? Duration.ZERO : remaining);
+    }
+
+    public synchronized Optional<QuizSessionCompletion> completion() {
+        return Optional.ofNullable(completion);
+    }
+
+    /** Polling is runtime-authoritative and idempotent; UI does not compare clocks/deadlines. */
+    public synchronized Optional<QuizSessionCompletion> pollCompletion() {
+        if (lifecycle == QuizSessionLifecycle.ACTIVE && deadline != null) {
+            expireIfNecessary(lifecycleService.instant());
+        }
+        return Optional.ofNullable(completion);
+    }
+
+    private void expireIfNecessary(Instant now) {
+        if (lifecycle != QuizSessionLifecycle.ACTIVE || deadline == null || now.isBefore(deadline)) {
+            return;
+        }
+        if (session.answers().size() == session.questions().size()) {
+            // All answers won before expiry; a delayed Finish/poll cannot turn them into a timeout.
+            completeAnswered(finalAnswerAcceptedAt);
+        } else {
+            completion = lifecycleService.completeTimedOutSession(session, deadline, now);
+            session = completion.session();
+            lifecycle = QuizSessionLifecycle.COMPLETED;
+        }
+    }
+
+    private void completeAnswered(Instant completedAt) {
+        session = lifecycleService.completeSession(session, completedAt);
+        completion = new QuizSessionCompletion(
+                session, QuizCompletionReason.ANSWERED, Optional.ofNullable(deadline)
+        );
+        lifecycle = QuizSessionLifecycle.COMPLETED;
+    }
+
     private QuizSession requireActiveSession() {
+        return requireActiveSession(deadline == null ? null : lifecycleService.instant());
+    }
+
+    private QuizSession requireActiveSession(Instant now) {
+        expireIfNecessary(now);
+        if (completion != null && completion.reason() == QuizCompletionReason.TIMED_OUT) {
+            throw new QuizSessionTimedOutException();
+        }
         requireLifecycle(QuizSessionLifecycle.ACTIVE);
         return session;
     }
@@ -235,6 +322,9 @@ public final class QuizSessionCoordinator {
         currentQuestionIndex = -1;
         randomSeed = null;
         executionDescriptor = null;
+        deadline = null;
+        finalAnswerAcceptedAt = null;
+        completion = null;
     }
 
     private static void validateQuestionSet(

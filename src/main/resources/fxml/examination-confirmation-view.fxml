@@ -3,6 +3,8 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.RadioButton?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -18,15 +20,31 @@
     <top>
         <VBox alignment="CENTER" spacing="8.0">
             <Label styleClass="screen-title" text="%examination.confirmation.title" />
-            <Label styleClass="support-label" text="%examination.confirmation.description" wrapText="true" />
+            <Label styleClass="support-label" text="%examination.source.description" wrapText="true" />
         </VBox>
     </top>
     <center>
-        <VBox alignment="CENTER" maxWidth="650.0" spacing="18.0" styleClass="content-panel">
+        <VBox alignment="CENTER" maxWidth="650.0" spacing="18.0"
+              styleClass="content-panel,examination-confirmation-content">
+            <HBox alignment="CENTER" spacing="18.0">
+                <RadioButton fx:id="generatedSourceButton" text="%examination.source.generated" />
+                <RadioButton fx:id="authoredSourceButton" text="%examination.source.authored" />
+            </HBox>
+            <VBox fx:id="publishedAssessmentPanel" spacing="8.0" managed="false" visible="false">
+                <ListView fx:id="publishedAssessmentList" prefHeight="170.0" />
+                <Button fx:id="refreshAssessmentsButton" onAction="#refreshAssessments"
+                        text="%examination.authored.refresh" />
+            </VBox>
+            <Label fx:id="selectedAssessmentLabel" styleClass="section-title" wrapText="true"
+                   managed="false" visible="false" />
+            <Label fx:id="selectedDescriptionLabel" styleClass="support-label" wrapText="true"
+                   managed="false" visible="false" />
+            <Label fx:id="policySummaryLabel" styleClass="support-label" wrapText="true"
+                   managed="false" visible="false" />
             <GridPane alignment="CENTER" hgap="24.0" vgap="14.0">
                 <Label styleClass="section-title" text="%examination.confirmation.questionCount" GridPane.columnIndex="0" GridPane.rowIndex="0" />
                 <Label fx:id="questionCountLabel" styleClass="result-value" text="10" GridPane.columnIndex="1" GridPane.rowIndex="0" />
-                <Label styleClass="section-title" text="%examination.confirmation.optionCount" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                <Label fx:id="optionCountHeading" styleClass="section-title" text="%examination.confirmation.optionCount" GridPane.columnIndex="0" GridPane.rowIndex="1" />
                 <Label fx:id="optionCountLabel" styleClass="result-value" text="4" GridPane.columnIndex="1" GridPane.rowIndex="1" />
             </GridPane>
             <Label fx:id="feedbackPolicyLabel" styleClass="support-label"

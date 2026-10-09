@@ -68,7 +68,7 @@ class ExaminationProductionReadinessTest {
         ApplicationDatabaseContext applicationDatabase = ApplicationDatabaseContext.open(
                 temporaryDirectory.resolve("application.sqlite")
         );
-        ExamResult saved = applicationDatabase.examResultService().saveExamResult(completed.id(), completed, firstCoordinator.executionDescriptor().orElseThrow());
+        ExamResult saved = applicationDatabase.examResultService().saveExamResult(completed.id(), ua.passporttrainer.model.QuizSessionCompletion.answered(completed), firstCoordinator.executionDescriptor().orElseThrow());
         ExamResult reloaded = applicationDatabase.resultRepository()
                 .findById(saved.id())
                 .orElseThrow();
