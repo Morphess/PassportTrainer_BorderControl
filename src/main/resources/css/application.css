@@ -355,3 +355,34 @@
 .question-bank-option-row {
     -fx-max-width: 920px;
 }
+
+.assessment-list-content,
+.assessment-builder-content {
+    -fx-padding: 24px 0 18px 0;
+}
+
+.assessment-list-content .table-view,
+.assessment-builder-content .list-view {
+    -fx-background-color: #f8fafc;
+    -fx-border-color: #64748b;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+}
+
+.assessment-list-content .table-cell {
+    -fx-padding: 9px 10px;
+}
+
+.assessment-builder-scroll,
+.assessment-builder-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.assessment-builder-content .text-area,
+.assessment-builder-content .text-field {
+    -fx-background-color: #f8fafc;
+    -fx-border-color: #64748b;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-font-size: 14px;
+}

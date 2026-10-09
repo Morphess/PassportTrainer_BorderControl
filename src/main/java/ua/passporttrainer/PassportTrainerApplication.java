@@ -11,10 +11,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import javafx.application.Application;
 import javafx.stage.Stage;
 import ua.passporttrainer.catalogue.CatalogueApplicationContext;
+import ua.passporttrainer.controller.AdminAssessmentUiDependencies;
 import ua.passporttrainer.controller.AdminQuestionBankUiDependencies;
 import ua.passporttrainer.controller.ApplicationControllerFactory;
 import ua.passporttrainer.controller.JavaFxMediaSourceChooser;
 import ua.passporttrainer.controller.JavaFxQuestionArchiveConfirmation;
+import ua.passporttrainer.controller.JavaFxAssessmentActionConfirmation;
 import ua.passporttrainer.controller.JavaFxSessionAbandonmentConfirmation;
 import ua.passporttrainer.database.ApplicationDatabaseContext;
 import ua.passporttrainer.image.FileSystemPassportImageLocator;
@@ -69,6 +71,10 @@ public final class PassportTrainerApplication extends Application {
                             applicationDatabaseContext.adminMediaService(),
                             new JavaFxMediaSourceChooser(messages),
                             new JavaFxQuestionArchiveConfirmation(messages)
+                    )),
+                    Optional.of(new AdminAssessmentUiDependencies(
+                            applicationDatabaseContext.adminAssessmentService(),
+                            new JavaFxAssessmentActionConfirmation(messages)
                     )),
                     imageLocator,
                     new JavaFxSessionAbandonmentConfirmation(messages),

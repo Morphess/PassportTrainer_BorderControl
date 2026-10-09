@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/25"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="ua.passporttrainer.controller.AssessmentBuilderController"
+            styleClass="screen-root">
+    <padding>
+        <Insets top="22.0" right="28.0" bottom="22.0" left="28.0" />
+    </padding>
+    <top>
+        <VBox alignment="CENTER" spacing="7.0">
+            <Label fx:id="builderTitleLabel" styleClass="screen-title"
+                   text="%assessmentBuilder.editor.createTitle" />
+            <HBox alignment="CENTER" spacing="18.0">
+                <Label styleClass="support-label" text="%assessmentBuilder.editor.lifecycle" />
+                <Label fx:id="lifecycleValueLabel" styleClass="section-title" />
+                <Label styleClass="support-label" text="%assessmentBuilder.editor.version" />
+                <Label fx:id="versionValueLabel" styleClass="section-title" />
+            </HBox>
+            <Label fx:id="statusLabel" maxWidth="1050.0" textAlignment="CENTER"
+                   wrapText="true" />
+        </VBox>
+    </top>
+    <center>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="assessment-builder-scroll">
+            <content>
+                <VBox maxWidth="1120.0" spacing="16.0" styleClass="assessment-builder-content">
+                    <VBox spacing="10.0" styleClass="content-panel">
+                        <Label styleClass="section-title"
+                               text="%assessmentBuilder.editor.metadata" />
+                        <GridPane hgap="12.0" vgap="10.0">
+                            <columnConstraints>
+                                <ColumnConstraints minWidth="180.0" />
+                                <ColumnConstraints hgrow="ALWAYS" />
+                            </columnConstraints>
+                            <Label styleClass="support-label"
+                                   text="%assessmentBuilder.editor.title" GridPane.rowIndex="0" />
+                            <TextField fx:id="titleField" GridPane.columnIndex="1"
+                                       GridPane.rowIndex="0" />
+                            <Label styleClass="support-label"
+                                   text="%assessmentBuilder.editor.description"
+                                   GridPane.rowIndex="1" />
+                            <TextArea fx:id="descriptionField" prefRowCount="3"
+                                      wrapText="true" GridPane.columnIndex="1"
+                                      GridPane.rowIndex="1" />
+                        </GridPane>
+                    </VBox>
+                    <VBox spacing="10.0" styleClass="content-panel">
+                        <Label styleClass="section-title"
+                               text="%assessmentBuilder.editor.policies" />
+                        <HBox alignment="CENTER_LEFT" spacing="12.0">
+                            <Label styleClass="support-label"
+                                   text="%assessmentBuilder.editor.ordering" />
+                            <ComboBox fx:id="orderingPolicyComboBox" prefWidth="220.0" />
+                            <CheckBox fx:id="randomizeOptionsCheckBox"
+                                      text="%assessmentBuilder.editor.randomizeOptions" />
+                        </HBox>
+                        <HBox alignment="CENTER_LEFT" spacing="12.0">
+                            <Label styleClass="support-label"
+                                   text="%assessmentBuilder.editor.duration" />
+                            <TextField fx:id="durationField" maxWidth="110.0"
+                                       promptText="%assessmentBuilder.editor.optional" />
+                            <Label styleClass="support-label"
+                                   text="%assessmentBuilder.editor.passThreshold" />
+                            <TextField fx:id="passThresholdField" maxWidth="110.0"
+                                       promptText="%assessmentBuilder.editor.optional" />
+                        </HBox>
+                    </VBox>
+                    <VBox spacing="10.0" styleClass="content-panel">
+                        <Label styleClass="section-title"
+                               text="%assessmentBuilder.editor.questions" />
+                        <HBox spacing="14.0">
+                            <VBox spacing="8.0" HBox.hgrow="ALWAYS">
+                                <Label styleClass="support-label"
+                                       text="%assessmentBuilder.editor.availableQuestions" />
+                                <ListView fx:id="availableQuestionsList" prefHeight="230.0"
+                                          VBox.vgrow="ALWAYS" />
+                                <Button fx:id="addQuestionButton" onAction="#addQuestion"
+                                        text="%assessmentBuilder.editor.addQuestion" />
+                            </VBox>
+                            <VBox spacing="8.0" HBox.hgrow="ALWAYS">
+                                <Label styleClass="support-label"
+                                       text="%assessmentBuilder.editor.selectedQuestions" />
+                                <ListView fx:id="selectedQuestionsList" prefHeight="230.0"
+                                          VBox.vgrow="ALWAYS" />
+                                <HBox spacing="8.0">
+                                    <Button fx:id="removeQuestionButton"
+                                            onAction="#removeQuestion"
+                                            text="%assessmentBuilder.editor.removeQuestion" />
+                                    <Button fx:id="moveUpButton" onAction="#moveQuestionUp"
+                                            text="%assessmentBuilder.editor.moveUp" />
+                                    <Button fx:id="moveDownButton" onAction="#moveQuestionDown"
+                                            text="%assessmentBuilder.editor.moveDown" />
+                                </HBox>
+                            </VBox>
+                        </HBox>
+                    </VBox>
+                    <VBox spacing="8.0" styleClass="content-panel">
+                        <Label styleClass="section-title"
+                               text="%assessmentBuilder.editor.preview" />
+                        <Label fx:id="previewLabel" styleClass="support-label"
+                               wrapText="true" />
+                    </VBox>
+                </VBox>
+            </content>
+        </ScrollPane>
+    </center>
+    <bottom>
+        <HBox alignment="CENTER" spacing="10.0">
+            <Button fx:id="saveButton" onAction="#saveDraft"
+                    text="%assessmentBuilder.save" />
+            <Button fx:id="publishButton" onAction="#publishAssessment"
+                    styleClass="primary-button" text="%assessmentBuilder.publish" />
+            <Button fx:id="newDraftButton" managed="false" onAction="#startNextDraft"
+                    text="%assessmentBuilder.nextDraft" visible="false" />
+            <Button fx:id="backButton" onAction="#goBack" text="%common.back" />
+        </HBox>
+    </bottom>
+</BorderPane>

@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Minimal authored assessment aggregate; builder/version policies are intentionally deferred. */
+/** Stable authored-assessment identity, current lifecycle, and editable metadata. */
 public record AssessmentDefinition(
         String assessmentId,
         AssessmentState state,

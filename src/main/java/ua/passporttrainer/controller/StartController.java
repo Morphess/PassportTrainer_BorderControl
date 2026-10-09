@@ -21,6 +21,7 @@ public final class StartController {
     private final boolean mapAvailable;
     private final boolean questionBankAvailable;
     private final ResourceBundle resources;
+    private final boolean assessmentBuilderAvailable;
     private final Optional<AccountSessionService> accountSessionService;
 
     @FXML
@@ -45,6 +46,8 @@ public final class StartController {
     @FXML
     private Button questionBankButton;
     @FXML
+    private Button assessmentBuilderButton;
+    @FXML
     private Button logoutButton;
     @FXML
     private Button switchUserButton;
@@ -55,6 +58,7 @@ public final class StartController {
             boolean catalogueAvailable,
             boolean mapAvailable,
             boolean questionBankAvailable,
+            boolean assessmentBuilderAvailable,
             ResourceBundle resources,
             Optional<AccountSessionService> accountSessionService
     ) {
@@ -62,6 +66,7 @@ public final class StartController {
         this.catalogueAvailable = catalogueAvailable;
         this.mapAvailable = mapAvailable;
         this.questionBankAvailable = questionBankAvailable;
+        this.assessmentBuilderAvailable = assessmentBuilderAvailable;
         this.resources = Objects.requireNonNull(resources, "resources");
         this.accountSessionService = Objects.requireNonNull(
                 accountSessionService, "accountSessionService"
@@ -77,6 +82,9 @@ public final class StartController {
         Objects.requireNonNull(modeSelectionButton, "modeSelectionButton was not injected");
         Objects.requireNonNull(resultsButton, "resultsButton was not injected");
         Objects.requireNonNull(questionBankButton, "questionBankButton was not injected");
+        Objects.requireNonNull(
+                assessmentBuilderButton, "assessmentBuilderButton was not injected"
+        );
         Objects.requireNonNull(mapButton, "mapButton was not injected");
         Objects.requireNonNull(currentUserLabel, "currentUserLabel was not injected");
         Objects.requireNonNull(logoutButton, "logoutButton was not injected");
@@ -85,6 +93,8 @@ public final class StartController {
         resultsButton.setDisable(accountSessionService.isEmpty());
         questionBankButton.setVisible(questionBankAvailable);
         questionBankButton.setManaged(questionBankAvailable);
+        assessmentBuilderButton.setVisible(assessmentBuilderAvailable);
+        assessmentBuilderButton.setManaged(assessmentBuilderAvailable);
         catalogueButton.setDisable(!catalogueAvailable);
         mapButton.setDisable(!mapAvailable);
         statusLabel.setText(resources.getString(
@@ -151,6 +161,13 @@ public final class StartController {
             navigationService.show(View.QUESTION_BANK);
         }
     }
+    @FXML
+    private void openAssessmentBuilder() {
+        if (assessmentBuilderAvailable) {
+            navigationService.show(View.ASSESSMENT_LIST);
+        }
+    }
+
 
     @FXML
     private void openModeSelection() {

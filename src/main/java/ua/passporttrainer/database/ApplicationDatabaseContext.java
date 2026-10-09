@@ -118,7 +118,9 @@ public final class ApplicationDatabaseContext {
                 clock, idSupplier
         );
         adminAssessmentService = new AdminAssessmentService(
-                authorizationService, assessmentRepository, clock, idSupplier
+                authorizationService, assessmentRepository, questionRepository,
+                questionVersionRepository, mediaRepository, managedMediaResolver,
+                clock, idSupplier
         );
         adminMediaService = new AdminMediaService(
                 authorizationService, mediaRepository, managedMediaStorage,

@@ -1,9 +1,8 @@
 package ua.passporttrainer.model;
 
-/** Minimal lifecycle foundation for a future authored assessment. */
+/** Lifecycle for an authored assessment aggregate. */
 public enum AssessmentState {
     DRAFT,
     PUBLISHED,
-    UNPUBLISHED,
     ARCHIVED
 }

@@ -17,6 +17,9 @@ import ua.passporttrainer.database.ApplicationDatabaseContext;
 import ua.passporttrainer.database.DatabaseConnectionProvider;
 import ua.passporttrainer.database.SQLiteConnectionProvider;
 import ua.passporttrainer.model.AssessmentDefinition;
+import ua.passporttrainer.model.AssessmentDraft;
+import ua.passporttrainer.model.AssessmentDraftDefinition;
+import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AuthoredQuestionType;
 import ua.passporttrainer.model.MediaMetadata;
@@ -173,9 +176,18 @@ class SQLiteAdminRepositoryTest {
                 NOW,
                 NOW
         );
+        AssessmentDraftDefinition assessmentDraft = new AssessmentDraftDefinition(
+                assessment,
+                new AssessmentDraft(
+                        assessment.assessmentId(), 1, List.of(),
+                        AssessmentOrderingPolicy.FIXED, false, Optional.empty(),
+                        OptionalInt.empty(), administrator.id(), NOW,
+                        administrator.id(), NOW
+                )
+        );
 
         assertEquals(media, context.mediaRepository().create(media));
-        assertEquals(assessment, context.assessmentRepository().create(assessment));
+        assertEquals(assessmentDraft, context.assessmentRepository().createDraft(assessmentDraft));
 
         MediaMetadata mutatedMedia = new MediaMetadata(
                 media.mediaId(), media.referenceType(), "changed/path.png", media.mimeType(),
@@ -195,10 +207,10 @@ class SQLiteAdminRepositoryTest {
         );
         AssessmentDefinition archivedAssessment = new AssessmentDefinition(
                 assessment.assessmentId(), AssessmentState.ARCHIVED, assessment.title(),
-                Optional.of("Archived foundation"), administrator.id(), NOW, LATER
+                assessment.description(), administrator.id(), NOW, LATER
         );
         context.mediaRepository().update(archivedMedia);
-        context.assessmentRepository().update(archivedAssessment);
+        context.assessmentRepository().archive(assessment, archivedAssessment);
 
         assertAll(
                 () -> assertEquals(List.of(archivedMedia), context.mediaRepository().findAll()),

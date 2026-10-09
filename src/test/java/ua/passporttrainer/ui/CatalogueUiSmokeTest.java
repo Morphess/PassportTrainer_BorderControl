@@ -9,6 +9,7 @@ import java.sql.Statement;
 import java.text.MessageFormat;
 import java.text.Normalizer;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
@@ -18,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.ResourceBundle;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -64,7 +66,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ua.passporttrainer.CatalogueTestSupport;
 import ua.passporttrainer.catalogue.CatalogueApplicationContext;
+import ua.passporttrainer.controller.AdminAssessmentUiDependencies;
 import ua.passporttrainer.controller.AdminQuestionBankUiDependencies;
+import ua.passporttrainer.controller.AssessmentActionConfirmation;
+import ua.passporttrainer.controller.AssessmentBuilderController;
+import ua.passporttrainer.controller.AssessmentListController;
 import ua.passporttrainer.controller.ApplicationControllerFactory;
 import ua.passporttrainer.controller.LearningBrowserController;
 import ua.passporttrainer.controller.MediaSourceChooser;
@@ -79,6 +85,10 @@ import ua.passporttrainer.database.SQLiteConnectionProvider;
 import ua.passporttrainer.image.FileSystemPassportImageLocator;
 import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.map.WorldMapPane;
+import ua.passporttrainer.model.AssessmentDraftDefinition;
+import ua.passporttrainer.model.AssessmentOrderingPolicy;
+import ua.passporttrainer.model.AssessmentState;
+import ua.passporttrainer.model.AssessmentVersion;
 import ua.passporttrainer.model.AuthoredQuestionType;
 import ua.passporttrainer.model.Country;
 import ua.passporttrainer.model.ExamResult;
@@ -99,6 +109,8 @@ import ua.passporttrainer.navigation.NavigationException;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.LearningEntityPresentation;
+import ua.passporttrainer.presentation.AssessmentListItemPresentation;
+import ua.passporttrainer.presentation.AssessmentQuestionPresentation;
 import ua.passporttrainer.presentation.QuestionBankItemPresentation;
 import ua.passporttrainer.presentation.ResultHistoryItemPresentation;
 import ua.passporttrainer.presentation.TrainingScopePresentation;
@@ -2610,6 +2622,492 @@ class CatalogueUiSmokeTest {
                 stage.close();
             }
         });
+    }
+
+    @Test
+    void administratorBuildsPublishesVersionsAndArchivesAssessmentThroughUi()
+            throws Exception {
+        Path catalogueDatabase = temporaryDirectory.resolve("assessment-ui-catalogue.sqlite");
+        Path applicationDatabase = temporaryDirectory.resolve("assessment-ui-application.sqlite");
+        CatalogueTestSupport.importCatalogue(catalogueDatabase);
+        CatalogueApplicationContext catalogue =
+                CatalogueApplicationContext.openReadOnly(catalogueDatabase);
+        ApplicationDatabaseContext application = ApplicationDatabaseContext.open(
+                applicationDatabase, temporaryDirectory.resolve("assessment-ui-media")
+        );
+        loginAdministrator(application, "assessment-admin");
+        Question firstQuestion = application.adminQuestionService().createDraftQuestion(
+                authoredInput("First assessment question")
+        );
+        Question secondQuestion = application.adminQuestionService().createDraftQuestion(
+                authoredInput("Second assessment question")
+        );
+        application.adminQuestionService().activateQuestion(firstQuestion.questionId());
+        application.adminQuestionService().activateQuestion(secondQuestion.questionId());
+        QuestionVersion firstQuestionVersion = application.adminQuestionService()
+                .listQuestionVersions(firstQuestion.questionId()).getLast();
+        QuestionVersion secondQuestionVersion = application.adminQuestionService()
+                .listQuestionVersions(secondQuestion.questionId()).getLast();
+        Deque<Boolean> publishAnswers = new ArrayDeque<>(
+                List.of(true, false, true, true)
+        );
+        Deque<Boolean> archiveAnswers = new ArrayDeque<>(List.of(false, true));
+        AssessmentActionConfirmation confirmations = new AssessmentActionConfirmation() {
+            @Override
+            public boolean confirmPublish(String title, int questionCount) {
+                return publishAnswers.removeFirst();
+            }
+
+            @Override
+            public boolean confirmArchive(String title) {
+                return archiveAnswers.removeFirst();
+            }
+        };
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = assessmentBuilderFactory(
+                        catalogue, application, confirmations, temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.START);
+                stage.show();
+
+                Parent startRoot = stage.getScene().getRoot();
+                Button builderEntry = control(
+                        startRoot, "#assessmentBuilderButton", Button.class
+                );
+                assertTrue(builderEntry.isVisible());
+                assertTrue(builderEntry.isManaged());
+                builderEntry.fire();
+
+                Parent listRoot = stage.getScene().getRoot();
+                @SuppressWarnings("unchecked")
+                TableView<AssessmentListItemPresentation> assessmentTable = control(
+                        listRoot, "#assessmentsTable", TableView.class
+                );
+                assertTrue(assessmentTable.getItems().isEmpty());
+                control(listRoot, "#createAssessmentButton", Button.class).fire();
+
+                Parent builderRoot = stage.getScene().getRoot();
+                builderRoot.applyCss();
+                builderRoot.layout();
+                control(builderRoot, "#titleField", TextField.class).setText("Border test");
+                control(builderRoot, "#descriptionField", TextArea.class)
+                        .setText("Immutable authored test");
+                control(builderRoot, "#saveButton", Button.class).fire();
+
+                AssessmentDraftDefinition created = application.adminAssessmentService()
+                        .previewDraftDefinition(
+                                application.adminAssessmentService().listAssessments()
+                                        .getFirst().assessmentId()
+                        );
+                String assessmentId = created.assessment().assessmentId();
+                assertEquals(AssessmentState.DRAFT, created.assessment().state());
+
+                control(builderRoot, "#publishButton", Button.class).fire();
+                assertEquals(
+                        RESOURCES.getString(
+                                "assessmentBuilder.preflight.EMPTY_ASSESSMENT"
+                        ),
+                        control(builderRoot, "#statusLabel", Label.class).getText()
+                );
+                assertTrue(application.adminAssessmentService()
+                        .listVersions(assessmentId).isEmpty());
+
+                @SuppressWarnings("unchecked")
+                ListView<AssessmentQuestionPresentation> available = control(
+                        builderRoot, "#availableQuestionsList", ListView.class
+                );
+                @SuppressWarnings("unchecked")
+                ListView<AssessmentQuestionPresentation> selected = control(
+                        builderRoot, "#selectedQuestionsList", ListView.class
+                );
+                assertEquals(2, available.getItems().size());
+                available.getSelectionModel().selectFirst();
+                control(builderRoot, "#addQuestionButton", Button.class).fire();
+                available.getSelectionModel().selectFirst();
+                control(builderRoot, "#addQuestionButton", Button.class).fire();
+                assertEquals(2, selected.getItems().size());
+                selected.getSelectionModel().select(1);
+                control(builderRoot, "#moveUpButton", Button.class).fire();
+                assertEquals(
+                        List.of(
+                                secondQuestionVersion.versionId(),
+                                firstQuestionVersion.versionId()
+                        ),
+                        selected.getItems().stream()
+                                .map(AssessmentQuestionPresentation::versionId)
+                                .toList()
+                );
+
+                @SuppressWarnings("unchecked")
+                ComboBox<AssessmentOrderingPolicy> ordering = control(
+                        builderRoot, "#orderingPolicyComboBox", ComboBox.class
+                );
+                ordering.getSelectionModel().select(AssessmentOrderingPolicy.SEEDED_RANDOM);
+                control(builderRoot, "#randomizeOptionsCheckBox", CheckBox.class)
+                        .setSelected(true);
+                control(builderRoot, "#durationField", TextField.class).setText("30");
+                control(builderRoot, "#passThresholdField", TextField.class).setText("70");
+                control(builderRoot, "#saveButton", Button.class).fire();
+
+                AssessmentDraftDefinition configured = application.adminAssessmentService()
+                        .previewDraftDefinition(assessmentId);
+                assertAll(
+                        () -> assertEquals(
+                                AssessmentOrderingPolicy.SEEDED_RANDOM,
+                                configured.draft().orderingPolicy()
+                        ),
+                        () -> assertTrue(configured.draft().randomizeOptions()),
+                        () -> assertEquals(
+                                Optional.of(Duration.ofMinutes(30)),
+                                configured.draft().duration()
+                        ),
+                        () -> assertEquals(
+                                OptionalInt.of(70),
+                                configured.draft().passThresholdPercent()
+                        )
+                );
+
+                control(builderRoot, "#publishButton", Button.class).fire();
+                assertEquals(
+                        RESOURCES.getString("assessmentBuilder.publish.cancelled"),
+                        control(builderRoot, "#statusLabel", Label.class).getText()
+                );
+                assertEquals(
+                        AssessmentState.DRAFT,
+                        application.adminAssessmentService().findAssessment(assessmentId)
+                                .orElseThrow().state()
+                );
+                control(builderRoot, "#publishButton", Button.class).fire();
+
+                AssessmentVersion firstPublished = application.adminAssessmentService()
+                        .listVersions(assessmentId).getFirst();
+                assertAll(
+                        () -> assertEquals(1, firstPublished.versionNumber()),
+                        () -> assertEquals(
+                                List.of(
+                                        secondQuestionVersion.versionId(),
+                                        firstQuestionVersion.versionId()
+                                ),
+                                firstPublished.questionVersionIds()
+                        ),
+                        () -> assertFalse(control(
+                                builderRoot, "#titleField", TextField.class
+                        ).isEditable()),
+                        () -> assertTrue(control(
+                                builderRoot, "#saveButton", Button.class
+                        ).isDisabled())
+                );
+
+                Button nextDraftButton = control(
+                        builderRoot, "#newDraftButton", Button.class
+                );
+                assertTrue(nextDraftButton.isVisible());
+                assertFalse(nextDraftButton.isDisabled());
+                nextDraftButton.fire();
+                assertTrue(control(
+                        builderRoot, "#titleField", TextField.class
+                ).isEditable());
+                control(builderRoot, "#titleField", TextField.class)
+                        .setText("Border test version 2");
+                selected.getSelectionModel().select(1);
+                control(builderRoot, "#removeQuestionButton", Button.class).fire();
+                control(builderRoot, "#saveButton", Button.class).fire();
+                control(builderRoot, "#publishButton", Button.class).fire();
+
+                List<AssessmentVersion> versions = application.adminAssessmentService()
+                        .listVersions(assessmentId);
+                assertAll(
+                        () -> assertEquals(2, versions.size()),
+                        () -> assertEquals(firstPublished, versions.getFirst()),
+                        () -> assertEquals(
+                                "Border test version 2", versions.getLast().title()
+                        ),
+                        () -> assertEquals(
+                                List.of(secondQuestionVersion.versionId()),
+                                versions.getLast().questionVersionIds()
+                        )
+                );
+
+                control(builderRoot, "#backButton", Button.class).fire();
+                assertSame(listRoot, stage.getScene().getRoot());
+                assertEquals(1, assessmentTable.getItems().size());
+                assessmentTable.getSelectionModel().selectFirst();
+                control(listRoot, "#archiveButton", Button.class).fire();
+                assertEquals(
+                        AssessmentState.PUBLISHED,
+                        application.adminAssessmentService().findAssessment(assessmentId)
+                                .orElseThrow().state()
+                );
+                control(listRoot, "#archiveButton", Button.class).fire();
+                assertEquals(
+                        AssessmentState.ARCHIVED,
+                        application.adminAssessmentService().findAssessment(assessmentId)
+                                .orElseThrow().state()
+                );
+                assessmentTable.getSelectionModel().selectFirst();
+                control(listRoot, "#openButton", Button.class).fire();
+
+                Parent archivedRoot = stage.getScene().getRoot();
+                archivedRoot.applyCss();
+                archivedRoot.layout();
+                assertFalse(control(
+                        archivedRoot, "#titleField", TextField.class
+                ).isEditable());
+                assertTrue(control(
+                        archivedRoot, "#saveButton", Button.class
+                ).isDisabled());
+                assertFalse(control(
+                        archivedRoot, "#newDraftButton", Button.class
+                ).isVisible());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void assessmentListFiltersDraftPublishedAndArchived() throws Exception {
+        Path catalogueDatabase = temporaryDirectory.resolve("assessment-filter-catalogue.sqlite");
+        Path applicationDatabase = temporaryDirectory.resolve("assessment-filter-application.sqlite");
+        CatalogueTestSupport.importCatalogue(catalogueDatabase);
+        CatalogueApplicationContext catalogue =
+                CatalogueApplicationContext.openReadOnly(catalogueDatabase);
+        ApplicationDatabaseContext application = ApplicationDatabaseContext.open(
+                applicationDatabase, temporaryDirectory.resolve("assessment-filter-media")
+        );
+        loginAdministrator(application, "assessment-filter-admin");
+        Question question = application.adminQuestionService().createDraftQuestion(
+                authoredInput("Assessment filter question")
+        );
+        application.adminQuestionService().activateQuestion(question.questionId());
+        String questionVersionId = application.adminQuestionService()
+                .listQuestionVersions(question.questionId()).getLast().versionId();
+        AssessmentDraftDefinition draft = application.adminAssessmentService()
+                .createDraftAssessment("Draft assessment", Optional.empty());
+        AssessmentDraftDefinition publishedDraft = application.adminAssessmentService()
+                .createDraftAssessment("Published assessment", Optional.empty());
+        application.adminAssessmentService().selectQuestion(
+                publishedDraft.assessment().assessmentId(), questionVersionId
+        );
+        application.adminAssessmentService().publish(
+                publishedDraft.assessment().assessmentId()
+        );
+        AssessmentDraftDefinition archivedSeed = application.adminAssessmentService()
+                .createDraftAssessment("Archived published assessment", Optional.empty());
+        application.adminAssessmentService().selectQuestion(
+                archivedSeed.assessment().assessmentId(), questionVersionId
+        );
+        application.adminAssessmentService().publish(
+                archivedSeed.assessment().assessmentId()
+        );
+        AssessmentDraftDefinition archivedDraft = application.adminAssessmentService()
+                .createNextDraft(archivedSeed.assessment().assessmentId());
+        application.adminAssessmentService().updateDraftMetadata(
+                archivedDraft.assessment().assessmentId(),
+                "Archived assessment draft",
+                Optional.empty()
+        );
+        application.adminAssessmentService().archiveAssessment(
+                archivedDraft.assessment().assessmentId()
+        );
+        assertEquals(
+                1,
+                application.adminAssessmentService()
+                        .listVersions(archivedDraft.assessment().assessmentId())
+                        .size()
+        );
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = assessmentBuilderFactory(
+                        catalogue,
+                        application,
+                        alwaysConfirmAssessments(),
+                        temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.ASSESSMENT_LIST);
+                stage.show();
+                Parent root = stage.getScene().getRoot();
+                @SuppressWarnings("unchecked")
+                TableView<AssessmentListItemPresentation> table = control(
+                        root, "#assessmentsTable", TableView.class
+                );
+                @SuppressWarnings("unchecked")
+                ComboBox<Object> filter = control(root, "#lifecycleFilter", ComboBox.class);
+
+                assertEquals(3, table.getItems().size());
+                filter.getSelectionModel().select(1);
+                assertEquals(
+                        List.of(draft.assessment().assessmentId()),
+                        table.getItems().stream()
+                                .map(AssessmentListItemPresentation::assessmentId)
+                                .toList()
+                );
+                filter.getSelectionModel().select(2);
+                assertEquals(
+                        List.of(publishedDraft.assessment().assessmentId()),
+                        table.getItems().stream()
+                                .map(AssessmentListItemPresentation::assessmentId)
+                                .toList()
+                );
+                filter.getSelectionModel().select(3);
+                assertEquals(
+                        List.of(archivedDraft.assessment().assessmentId()),
+                        table.getItems().stream()
+                                .map(AssessmentListItemPresentation::assessmentId)
+                                .toList()
+                );
+                table.getSelectionModel().selectFirst();
+                control(root, "#openButton", Button.class).fire();
+                Parent archivedDraftRoot = stage.getScene().getRoot();
+                archivedDraftRoot.applyCss();
+                archivedDraftRoot.layout();
+                assertEquals(
+                        "Archived assessment draft",
+                        control(archivedDraftRoot, "#titleField", TextField.class).getText()
+                );
+                assertFalse(control(
+                        archivedDraftRoot, "#titleField", TextField.class
+                ).isEditable());
+                assertTrue(control(
+                        archivedDraftRoot, "#saveButton", Button.class
+                ).isDisabled());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void userAnonymousAndInactiveAdministratorCannotEnterAssessmentBuilder()
+            throws Exception {
+        Path catalogueDatabase = temporaryDirectory.resolve("assessment-denied-catalogue.sqlite");
+        Path applicationDatabase = temporaryDirectory.resolve("assessment-denied-application.sqlite");
+        CatalogueTestSupport.importCatalogue(catalogueDatabase);
+        CatalogueApplicationContext catalogue =
+                CatalogueApplicationContext.openReadOnly(catalogueDatabase);
+        ApplicationDatabaseContext application = ApplicationDatabaseContext.open(
+                applicationDatabase, temporaryDirectory.resolve("assessment-denied-media")
+        );
+        Instant createdAt = Instant.parse("2026-10-08T10:00:00Z");
+        User ordinary = application.userRepository().create(new NewUser(
+                "assessment-user", "Assessment User", "encoded-test-hash",
+                UserRole.USER, createdAt
+        ));
+        User administrator = application.userRepository().create(new NewUser(
+                "inactive-assessment-admin", "Inactive Admin", "encoded-test-hash",
+                UserRole.ADMIN, createdAt
+        ));
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                ApplicationControllerFactory factory = assessmentBuilderFactory(
+                        catalogue,
+                        application,
+                        alwaysConfirmAssessments(),
+                        temporaryDirectory
+                );
+                NavigationService navigation = new NavigationService(stage, RESOURCES, factory);
+
+                application.currentUserSession().logout();
+                assertAssessmentBuilderDenied(stage, navigation, factory);
+
+                application.currentUserSession().login(AuthenticatedUser.from(ordinary));
+                assertAssessmentBuilderDenied(stage, navigation, factory);
+
+                application.currentUserSession().login(AuthenticatedUser.from(administrator));
+                application.userRepository().update(new User(
+                        administrator.id(),
+                        administrator.username(),
+                        administrator.displayName(),
+                        administrator.passwordHash(),
+                        administrator.role(),
+                        false,
+                        administrator.createdAt(),
+                        administrator.updatedAt().plusSeconds(1)
+                ));
+                assertAssessmentBuilderDenied(stage, navigation, factory);
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    private static ApplicationControllerFactory assessmentBuilderFactory(
+            CatalogueApplicationContext catalogue,
+            ApplicationDatabaseContext application,
+            AssessmentActionConfirmation actionConfirmation,
+            Path assetRoot
+    ) {
+        QuizSessionCoordinator coordinator = sessionCoordinator(
+                catalogue,
+                () -> application.currentUserSession().currentUserIdOr(
+                        QuizSessionCoordinator.ANONYMOUS_USER_ID
+                )
+        );
+        return ApplicationControllerFactory.available(
+                catalogue,
+                coordinator,
+                application.examResultService(),
+                application.accountSessionService(),
+                application.currentUserResultsService(),
+                Optional.empty(),
+                Optional.of(new AdminAssessmentUiDependencies(
+                        application.adminAssessmentService(),
+                        actionConfirmation
+                )),
+                new FileSystemPassportImageLocator(assetRoot),
+                ignored -> true,
+                RESOURCES
+        );
+    }
+
+    private static AssessmentActionConfirmation alwaysConfirmAssessments() {
+        return new AssessmentActionConfirmation() {
+            @Override
+            public boolean confirmPublish(String title, int questionCount) {
+                return true;
+            }
+
+            @Override
+            public boolean confirmArchive(String title) {
+                return true;
+            }
+        };
+    }
+
+    private static void assertAssessmentBuilderDenied(
+            Stage stage,
+            NavigationService navigation,
+            ApplicationControllerFactory factory
+    ) {
+        navigation.resetTo(View.START);
+        Parent startRoot = stage.getScene().getRoot();
+        Button adminButton = control(
+                startRoot, "#assessmentBuilderButton", Button.class
+        );
+        assertFalse(adminButton.isVisible());
+        assertFalse(adminButton.isManaged());
+        assertThrows(
+                NavigationException.class,
+                () -> navigation.show(View.ASSESSMENT_LIST)
+        );
+        assertSame(startRoot, stage.getScene().getRoot());
+        assertThrows(
+                AuthorizationException.class,
+                () -> factory.create(AssessmentListController.class, navigation)
+        );
+        assertThrows(
+                AuthorizationException.class,
+                () -> factory.create(AssessmentBuilderController.class, navigation)
+        );
     }
 
     private static ApplicationControllerFactory questionBankFactory(

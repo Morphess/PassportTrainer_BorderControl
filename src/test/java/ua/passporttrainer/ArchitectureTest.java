@@ -7,6 +7,8 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import ua.passporttrainer.controller.AssessmentBuilderController;
+import ua.passporttrainer.controller.AssessmentListController;
 import ua.passporttrainer.controller.QuestionBankController;
 import ua.passporttrainer.controller.QuestionEditorController;
 import ua.passporttrainer.model.DocumentType;
@@ -91,10 +93,12 @@ class ArchitectureTest {
                 List.of(UserRole.values()).stream().map(Enum::name).toList());
     }
     @Test
-    void questionBankControllersDependOnServicesInsteadOfPersistence() {
+    void adminContentControllersDependOnServicesInsteadOfPersistence() {
         for (Class<?> controller : List.of(
                 QuestionBankController.class,
-                QuestionEditorController.class
+                QuestionEditorController.class,
+                AssessmentListController.class,
+                AssessmentBuilderController.class
         )) {
             Arrays.stream(controller.getDeclaredFields())
                     .map(field -> field.getType())

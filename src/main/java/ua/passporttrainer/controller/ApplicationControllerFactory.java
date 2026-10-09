@@ -9,6 +9,8 @@ import ua.passporttrainer.map.WorldMapValidator;
 import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.navigation.NavigationControllerFactory;
 import ua.passporttrainer.navigation.NavigationService;
+import ua.passporttrainer.presentation.AssessmentPresentationMapper;
+import ua.passporttrainer.presentation.AssessmentQuestionPresentationMapper;
 import ua.passporttrainer.presentation.QuestionBankPresentationMapper;
 import ua.passporttrainer.presentation.QuestionPresentationMapper;
 import ua.passporttrainer.presentation.QuizGenerationFailureFormatter;
@@ -33,6 +35,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     private final AccountSessionService accountSessionService;
     private final CurrentUserResultsService currentUserResultsService;
     private final Optional<AdminQuestionBankUiDependencies> adminUiDependencies;
+    private final Optional<AdminAssessmentUiDependencies> assessmentUiDependencies;
     private final Throwable catalogueFailure;
     private final WorldMapDefinition mapDefinition;
     private final ResourceBundle regionLabels;
@@ -54,6 +57,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             AccountSessionService accountSessionService,
             CurrentUserResultsService currentUserResultsService,
             Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
+            Optional<AdminAssessmentUiDependencies> assessmentUiDependencies,
             Throwable catalogueFailure,
             WorldMapDefinition mapDefinition,
             ResourceBundle regionLabels,
@@ -69,6 +73,9 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         this.currentUserResultsService = currentUserResultsService;
         this.adminUiDependencies = Objects.requireNonNull(
                 adminUiDependencies, "adminUiDependencies"
+        );
+        this.assessmentUiDependencies = Objects.requireNonNull(
+                assessmentUiDependencies, "assessmentUiDependencies"
         );
         this.catalogueFailure = catalogueFailure;
         this.mapDefinition = mapDefinition;
@@ -100,12 +107,32 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             SessionAbandonmentConfirmation abandonmentConfirmation,
             ResourceBundle resources
     ) {
+        return available(
+                catalogueContext, sessionCoordinator, examResultService, accountSessionService,
+                currentUserResultsService, adminUiDependencies, Optional.empty(), imageLocator,
+                abandonmentConfirmation, resources
+        );
+    }
+
+    public static ApplicationControllerFactory available(
+            CatalogueApplicationContext catalogueContext,
+            QuizSessionCoordinator sessionCoordinator,
+            ExamResultService examResultService,
+            AccountSessionService accountSessionService,
+            CurrentUserResultsService currentUserResultsService,
+            Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
+            Optional<AdminAssessmentUiDependencies> assessmentUiDependencies,
+            PassportImageLocator imageLocator,
+            SessionAbandonmentConfirmation abandonmentConfirmation,
+            ResourceBundle resources
+    ) {
         Objects.requireNonNull(catalogueContext, "catalogueContext");
         Objects.requireNonNull(sessionCoordinator, "sessionCoordinator");
         Objects.requireNonNull(examResultService, "examResultService");
         Objects.requireNonNull(accountSessionService, "accountSessionService");
         Objects.requireNonNull(currentUserResultsService, "currentUserResultsService");
         Objects.requireNonNull(adminUiDependencies, "adminUiDependencies");
+        Objects.requireNonNull(assessmentUiDependencies, "assessmentUiDependencies");
         Objects.requireNonNull(abandonmentConfirmation, "abandonmentConfirmation");
         WorldMapDefinition mapDefinition = null;
         ResourceBundle regionLabels = null;
@@ -125,8 +152,9 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         }
         return new ApplicationControllerFactory(
                 catalogueContext, sessionCoordinator, examResultService, accountSessionService,
-                currentUserResultsService, adminUiDependencies, null, mapDefinition, regionLabels,
-                mapFailure, imageLocator, abandonmentConfirmation, resources
+                currentUserResultsService, adminUiDependencies, assessmentUiDependencies,
+                null, mapDefinition, regionLabels, mapFailure, imageLocator,
+                abandonmentConfirmation, resources
         );
     }
 
@@ -137,8 +165,8 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     ) {
         Throwable failure = Objects.requireNonNull(catalogueFailure, "catalogueFailure");
         return new ApplicationControllerFactory(
-                null, null, null, null, null, Optional.empty(), failure, null, null, failure,
-                imageLocator, null, resources
+                null, null, null, null, null, Optional.empty(), Optional.empty(),
+                failure, null, null, failure, imageLocator, null, resources
         );
     }
 
@@ -152,6 +180,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     catalogueContext != null,
                     mapDefinition != null && mapFailure == null,
                     adminAccessAvailable(),
+                    assessmentAccessAvailable(),
                     resources,
                     Optional.ofNullable(accountSessionService)
             );
@@ -194,6 +223,26 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     dependencies.questionService(),
                     dependencies.mediaService(),
                     dependencies.mediaSourceChooser(),
+                    resources
+            );
+        }
+        if (controllerType == AssessmentListController.class) {
+            AdminAssessmentUiDependencies dependencies = requireAssessmentUiDependencies();
+            return new AssessmentListController(
+                    navigationService,
+                    dependencies.assessmentService(),
+                    dependencies.actionConfirmation(),
+                    new AssessmentPresentationMapper(resources),
+                    resources
+            );
+        }
+        if (controllerType == AssessmentBuilderController.class) {
+            AdminAssessmentUiDependencies dependencies = requireAssessmentUiDependencies();
+            return new AssessmentBuilderController(
+                    navigationService,
+                    dependencies.assessmentService(),
+                    dependencies.actionConfirmation(),
+                    new AssessmentQuestionPresentationMapper(resources),
                     resources
             );
         }
@@ -311,6 +360,18 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             return false;
         }
     }
+    private boolean assessmentAccessAvailable() {
+        if (assessmentUiDependencies.isEmpty()) {
+            return false;
+        }
+        try {
+            assessmentUiDependencies.orElseThrow().assessmentService().requireAdminAccess();
+            return true;
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
 
     private AdminQuestionBankUiDependencies requireAdminUiDependencies() {
         AdminQuestionBankUiDependencies dependencies = adminUiDependencies.orElseThrow(() ->
@@ -319,6 +380,14 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         dependencies.questionService().requireAdminAccess();
         return dependencies;
     }
+    private AdminAssessmentUiDependencies requireAssessmentUiDependencies() {
+        AdminAssessmentUiDependencies dependencies = assessmentUiDependencies.orElseThrow(() ->
+                new IllegalStateException("Assessment Builder Admin UI is unavailable")
+        );
+        dependencies.assessmentService().requireAdminAccess();
+        return dependencies;
+    }
+
 
     private void requireMap() {
         if (mapDefinition == null || regionLabels == null || mapFailure != null) {

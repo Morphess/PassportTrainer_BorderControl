@@ -11,6 +11,8 @@ public enum View {
     MY_RESULTS("/fxml/my-results-view.fxml"),
     QUESTION_BANK("/fxml/question-bank-view.fxml"),
     QUESTION_EDITOR("/fxml/question-editor-view.fxml"),
+    ASSESSMENT_LIST("/fxml/assessment-list-view.fxml"),
+    ASSESSMENT_BUILDER("/fxml/assessment-builder-view.fxml"),
     MODE_SELECTION("/fxml/mode-selection-view.fxml"),
     LEARNING_ENTITIES("/fxml/learning-entity-selection-view.fxml"),
     LEARNING_BROWSER("/fxml/learning-browser-view.fxml"),
