@@ -4,40 +4,46 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
 <BorderPane xmlns="http://javafx.com/javafx/25"
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="ua.passporttrainer.controller.LearningBrowserController"
+            fx:id="learningRoot"
             styleClass="screen-root learning-browser">
     <padding>
         <Insets top="20.0" right="24.0" bottom="20.0" left="24.0" />
     </padding>
     <top>
-        <VBox spacing="6.0">
-            <Label fx:id="headingLabel" styleClass="screen-title" text="%learning.unavailableHeading" />
+        <ScrollPane fx:id="learningHeaderScroll" fitToWidth="true" hbarPolicy="NEVER"
+                    minHeight="0.0" minWidth="0.0" styleClass="question-scroll">
+        <VBox fx:id="learningHeading" spacing="6.0" minWidth="0.0">
+            <Label fx:id="headingLabel" styleClass="screen-title" wrapText="true" text="%learning.unavailableHeading" />
             <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
-            <Label fx:id="documentTypeLabel" styleClass="section-title" />
+            <Label fx:id="documentTypeLabel" styleClass="section-title" wrapText="true" />
             <Label fx:id="documentTitleLabel" styleClass="support-label learning-document-title" wrapText="true" />
             <Label fx:id="variantLabel" styleClass="support-label" wrapText="true" />
             <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" />
         </VBox>
+        </ScrollPane>
     </top>
     <center>
-        <StackPane fx:id="imagePane" minHeight="320.0" minWidth="320.0" styleClass="image-panel">
-            <BorderPane.margin>
-                <Insets top="16.0" bottom="16.0" />
-            </BorderPane.margin>
+        <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER"
+                    minWidth="0.0" minHeight="0.0" styleClass="question-scroll">
+            <BorderPane.margin><Insets top="16.0" bottom="16.0" /></BorderPane.margin>
+        <StackPane fx:id="imagePane" minHeight="300.0" minWidth="0.0" styleClass="image-panel document-primary">
             <ImageView fx:id="passportImageView" preserveRatio="true" smooth="true" />
             <ProgressIndicator fx:id="loadingIndicator" maxHeight="64.0" maxWidth="64.0" />
         </StackPane>
+        </ScrollPane>
     </center>
     <bottom>
-        <HBox alignment="CENTER" spacing="10.0">
+        <FlowPane alignment="CENTER" hgap="12.0" vgap="8.0" styleClass="quiz-actions">
             <Button fx:id="backButton" accessibleText="%learning.chooseAnotherAccessible"
                     onAction="#goBack" text="%learning.chooseAnother" />
             <Button fx:id="previousButton" accessibleText="%learning.previousAccessible"
@@ -45,9 +51,10 @@
             <Label fx:id="documentCounterLabel" styleClass="support-label" />
             <Button fx:id="nextButton" accessibleText="%learning.nextAccessible"
                     onAction="#showNextDocument" text="%learning.next" />
+            <Button fx:id="inspectImageButton" onAction="#inspectImage" text="%imageInspection.open" />
             <Button fx:id="practiceButton" accessibleText="%learning.practiceAccessible"
                     onAction="#practiceCurrentEntity" styleClass="primary-button"
                     text="%learning.practice" />
-        </HBox>
+        </FlowPane>
     </bottom>
 </BorderPane>

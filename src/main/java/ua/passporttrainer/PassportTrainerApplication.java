@@ -107,6 +107,7 @@ public final class PassportTrainerApplication extends Application {
         primaryStage.setMinWidth(800);
         primaryStage.setMinHeight(560);
         navigationService.show(initialView);
+        primaryStage.setMaximized(true);
         primaryStage.show();
     }
 

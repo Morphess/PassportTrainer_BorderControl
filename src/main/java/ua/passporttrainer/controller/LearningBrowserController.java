@@ -11,15 +11,20 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.VBox;
 import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.LearningDocumentPresentation;
 import ua.passporttrainer.model.GeographicScope;
 import ua.passporttrainer.presentation.ScopePresentation;
+import ua.passporttrainer.presentation.ResponsivePresentation;
+import ua.passporttrainer.presentation.ImageInspection;
 import ua.passporttrainer.service.LearningService;
 
 /** Presents reviewed Learning documents as passive, non-scored study material. */
@@ -36,6 +41,10 @@ public final class LearningBrowserController {
     private List<LearningDocumentPresentation> documents = List.of();
     private int documentIndex = -1;
 
+    @FXML private BorderPane learningRoot;
+    @FXML private Button inspectImageButton;
+    @FXML private ScrollPane learningHeaderScroll;
+    @FXML private VBox learningHeading;
     @FXML
     private Label headingLabel;
     @FXML
@@ -89,10 +98,11 @@ public final class LearningBrowserController {
         Objects.requireNonNull(nextButton, "nextButton was not injected");
         Objects.requireNonNull(practiceButton, "practiceButton was not injected");
 
-        passportImageView.setPreserveRatio(true);
-        passportImageView.setSmooth(true);
-        passportImageView.fitWidthProperty().bind(Bindings.max(240.0, imagePane.widthProperty().subtract(48.0)));
-        passportImageView.fitHeightProperty().bind(Bindings.max(280.0, imagePane.heightProperty().subtract(48.0)));
+        ResponsivePresentation.attach(learningRoot);
+        ResponsivePresentation.bindHeader(learningHeaderScroll, learningHeading, learningRoot);
+        ResponsivePresentation.bindDocument(passportImageView, imagePane);
+        inspectImageButton.disableProperty().bind(loadingIndicator.visibleProperty()
+                .or(Bindings.isNull(passportImageView.imageProperty())));
         setError(null);
         updateNavigationControls();
     }
@@ -149,6 +159,11 @@ public final class LearningBrowserController {
     @FXML
     private void goBack() {
         navigationService.goBack();
+    }
+
+    @FXML
+    private void inspectImage() {
+        ImageInspection.show(passportImageView, resources);
     }
 
     private void showCurrentDocument() {

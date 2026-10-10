@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after Stage 14I map-centric main interface on the Stage 14H geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
+This document records the repository state after Stage 14J responsive shared learner presentation, on the Stage 14I map-centric navigation and Stage 14H geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
 
 ### Current technical baseline
 
@@ -396,6 +396,15 @@ Stage 14I established that:
 - Missing/invalid map resources leave START usable with a localized warning and the native selector. Native FXML/factory coverage exercises mouse/keyboard selection, scoped Learning/Training/Examination, publication filtering, contextual returns, Admin navigation, failure fallback, and timed-view restoration. Real native map rendering was inspected at 1366×768 and 1920×1080.
 - No migration, registry crosswalk, protected data, shared session lifecycle, or result-schema change is introduced. Responsive quiz/document presentation and normative terminology remain Stage 14J/14K.
 
+Stage 14J established that:
+
+- Learning and the shared generated/authored/hybrid question screen use root-owned, bounded typography roles and container-sized, ratio-preserving document viewports. Primary documents can grow to 1100×850 logical units without cropping or stretching; interpolation does not create additional source detail.
+- Image prompts and text answers use side-by-side layout when space permits, otherwise vertical stacking. Image and mixed-media options share selectable cards: two columns on wide containers, one column on narrow containers, with scrolling rather than thumbnail-sized images. Long headings wrap/scroll while footer actions remain reachable.
+- Neutral owned image inspection reuses the loaded image, dismisses with Escape, and closes when its source view detaches. It neither changes selection nor owns/pause-resets the Examination deadline.
+- The desktop application starts maximized, not fullscreen; normal resize/restore remains available. The map and secondary screens retain their existing navigation and styling.
+- Real FXML/factory and native-window checks exercise primary images, image cards, authored mixed content, Learning, keyboard selection, maximization/restoration, and 1366×768 / 1920×1080 / 2560×1440 container layouts. Fake-clock coverage retains the deadline and descriptor through resizing/inspection and verifies one timeout result.
+- Runtime models, session lifecycle, grading, source/provenance, migrations, geography, and protected catalogue/passport/review data are unchanged. Normative terminology is still Stage 14K; Windows-native/DPI execution verification remains Stage 15.
+
 
 ### Known technical debt
 
@@ -434,4 +443,4 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 
 ### Immediate next step
 
-Stage 14I is complete. Stage 14J adds responsive quiz/document presentation; Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging.
+Stage 14J is complete. Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging.

@@ -58,6 +58,10 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Region;
+import javafx.scene.control.ScrollPane;
+import javafx.stage.Window;
 import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterAll;
@@ -179,6 +183,318 @@ class CatalogueUiSmokeTest {
     @AfterAll
     static void stopJavaFx() {
         Platform.exit();
+    }
+
+    @Test
+    void responsivePrimaryImageAndKeyboardSelectionSurviveDesktopResize() throws Exception {
+        Path database = temporaryDirectory.resolve("responsive-primary.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var coordinator = sessionCoordinator(catalogue);
+        AtomicReference<TrainingUi> ui = new AtomicReference<>();
+        AtomicReference<Parent> root = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                ui.set(openTrainingConfiguration(catalogue, coordinator,
+                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        ignored -> true));
+                configureQuestionType(ui.get().configurationRoot(), QuizQuestionType.PASSPORT_TO_COUNTRY, 1);
+                control(ui.get().configurationRoot(), "#startTrainingButton", Button.class).fire();
+                root.set(ui.get().stage().getScene().getRoot());
+                selectQuestionOption(root.get(), coordinator.currentQuestion().correctAnswerId());
+            });
+            awaitFxCondition(() -> !control(root.get(), "#submitButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                var session = coordinator.session().orElseThrow();
+                var descriptor = coordinator.executionDescriptor().orElseThrow();
+                ToggleButton selected = questionOptions(root.get()).stream()
+                        .filter(ToggleButton::isSelected).findFirst().orElseThrow();
+                ImageView image = control(root.get(), "#subjectImageView", ImageView.class);
+                double smallFont = 0;
+                for (int[] size : List.of(new int[]{1366, 768}, new int[]{1920, 1080},
+                        new int[]{2560, 1440})) {
+                    layoutAt(root.get(), size[0], size[1]);
+                    assertDocumentFits(image, control(root.get(), "#subjectImagePane", StackPane.class));
+                    assertPrimaryGrowth(image);
+                    assertActionsReachable(root.get(), size[0], size[1]);
+                    double font = control(root.get(), "#promptLabel", Label.class).getFont().getSize();
+                    assertTrue(font >= 22 && font <= 36);
+                    if (smallFont != 0) assertTrue(font > smallFont);
+                    smallFont = font;
+                    assertTrue(selected.isSelected());
+                    assertEquals(session, coordinator.session().orElseThrow());
+                    assertEquals(descriptor, coordinator.executionDescriptor().orElseThrow());
+                }
+                selected.requestFocus();
+                selected.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, " ", " ", KeyCode.SPACE,
+                        false, false, false, false));
+                selected.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, " ", " ", KeyCode.SPACE,
+                        false, false, false, false));
+                assertFalse(selected.isSelected());
+                selected.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, " ", " ", KeyCode.SPACE,
+                        false, false, false, false));
+                selected.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, " ", " ", KeyCode.SPACE,
+                        false, false, false, false));
+                assertTrue(selected.isSelected());
+                control(root.get(), "#inspectImageButton", Button.class).fire();
+                Stage inspection = inspectionFor(ui.get().stage());
+                assertSame(image.getImage(), ((ImageView) inspection.getScene().getRoot()
+                        .lookupAll(".document-primary").stream().map(StackPane.class::cast)
+                        .findFirst().orElseThrow().getChildren().getFirst()).getImage());
+                dismissInspection(inspection);
+                assertTrue(selected.isSelected());
+                assertEquals(session, coordinator.session().orElseThrow());
+                control(root.get(), "#submitButton", Button.class).fire();
+                assertEquals(1, coordinator.session().orElseThrow().answers().size());
+                control(root.get(), "#nextButton", Button.class).fire();
+                assertEquals(QuizSessionLifecycle.COMPLETED, coordinator.lifecycle().orElseThrow());
+            });
+        } finally {
+            if (ui.get() != null) onFxThread(ui.get().stage()::close);
+        }
+    }
+
+    @Test
+    void responsiveImageAnswersReflowWithoutLosingSelectionOrLeakingLabels() throws Exception {
+        Path database = temporaryDirectory.resolve("responsive-cards.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var coordinator = sessionCoordinator(catalogue);
+        AtomicReference<TrainingUi> ui = new AtomicReference<>();
+        AtomicReference<Parent> root = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                ui.set(openTrainingConfiguration(catalogue, coordinator,
+                        new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                        ignored -> true));
+                configureQuestionType(ui.get().configurationRoot(), QuizQuestionType.COUNTRY_TO_PASSPORT, 1);
+                control(ui.get().configurationRoot(), "#startTrainingButton", Button.class).fire();
+                root.set(ui.get().stage().getScene().getRoot());
+                selectQuestionOption(root.get(), coordinator.currentQuestion().correctAnswerId());
+            });
+            awaitFxCondition(() -> !control(root.get(), "#submitButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                var session = coordinator.session().orElseThrow();
+                var options = questionOptions(root.get());
+                var selected = options.stream().filter(ToggleButton::isSelected).findFirst().orElseThrow();
+                GridPane grid = control(root.get(), "#imageOptionsGrid", GridPane.class);
+                for (int[] size : List.of(new int[]{1366, 768}, new int[]{1920, 1080},
+                        new int[]{2560, 1440})) {
+                    layoutAt(root.get(), size[0], size[1]);
+                    assertEquals(2, grid.getColumnConstraints().size());
+                    assertEquals(java.util.Set.of("0:0", "1:0", "0:1", "1:1"),
+                            grid.getChildren().stream().map(node -> GridPane.getColumnIndex(node)
+                                    + ":" + GridPane.getRowIndex(node)).collect(java.util.stream.Collectors.toSet()));
+                    for (var node : root.get().lookupAll(".question-option-image")) {
+                        StackPane viewport = (StackPane) node;
+                        ImageView image = (ImageView) viewport.getChildren().getFirst();
+                        assertDocumentFits(image, viewport);
+                        assertTrue(image.getFitHeight() >= 240);
+                        assertFalse(image.getAccessibleText().contains(
+                                control(root.get(), "#subjectTextLabel", Label.class).getText()));
+                    }
+                    assertActionsReachable(root.get(), size[0], size[1]);
+                }
+                layoutAt(root.get(), 1920, 1080);
+                var viewport = control(root.get(), "#questionScroll", ScrollPane.class).lookup(".viewport");
+                assertTrue(grid.localToScene(grid.getLayoutBounds()).getMaxY()
+                        <= viewport.localToScene(viewport.getLayoutBounds()).getMaxY() + 1,
+                        "The desktop image grid must fit without cropping the bottom row");
+                layoutAt(root.get(), 800, 680);
+                assertEquals(1, grid.getColumnConstraints().size());
+                assertTrue(grid.getHeight() > control(root.get(), "#questionScroll", ScrollPane.class)
+                        .getViewportBounds().getHeight());
+                assertTrue(selected.isSelected());
+                assertTrue(selected.lookupAll(".option-marker").stream().map(Label.class::cast)
+                        .anyMatch(label -> label.getText().contains("✓")));
+                Button inspect = (Button) selected.lookup(".image-inspection-button");
+                inspect.fire();
+                dismissInspection(inspectionFor(ui.get().stage()));
+                assertTrue(selected.isSelected());
+                assertEquals(session, coordinator.session().orElseThrow());
+                assertActionsReachable(root.get(), 800, 680);
+            });
+        } finally {
+            if (ui.get() != null) onFxThread(ui.get().stage()::close);
+        }
+    }
+
+    @Test
+    void authoredMixedImagesAndLongTextResizeAndInspectionPreserveDeadlineAndSingleResult() throws Exception {
+        Path directory = temporaryDirectory.resolve("responsive-authored");
+        var application = AuthoredRuntimeTestSupport.open(directory);
+        var media = application.adminMediaService().importImage(
+                AuthoredRuntimeTestSupport.image(directory.resolve("source.png")));
+        String prompt = "Проаналізуйте наведене зображення та оберіть відповідь з урахуванням усіх ознак. ".repeat(8);
+        String answer = "Опис відповіді містить повне пояснення видимих ознак документа без прихованих підказок. ".repeat(4);
+        var question = application.adminQuestionService().createDraftQuestion(new QuestionVersionInput(
+                AuthoredQuestionType.IMAGE_BASED, prompt, Optional.empty(), Optional.of("Hidden explanation"),
+                Optional.empty(), List.of(
+                        new QuestionOption("a", 0, answer + " A", true, Optional.of(media.mediaId())),
+                        new QuestionOption("b", 1, answer + " B", false, Optional.empty()),
+                        new QuestionOption("c", 2, answer + " C", false, Optional.of(media.mediaId())),
+                        new QuestionOption("d", 3, answer + " D", false, Optional.empty())),
+                Optional.of(media.mediaId()), QuestionApplicability.globalNeutral()));
+        application.adminQuestionService().activateQuestion(question.questionId());
+        var version = application.adminQuestionService().listQuestionVersions(question.questionId()).getFirst();
+        var publication = publishExamination(application, List.of(version),
+                Optional.of(Duration.ofSeconds(5)), OptionalInt.of(100));
+        application.currentUserSession().logout();
+        var clock = new MutableClock(Instant.parse("2030-01-01T00:00:00Z"));
+        ExaminationUi ui = openExaminationUi(directory, application, clock);
+        AtomicReference<QuestionController> controller = new AtomicReference<>();
+        AtomicReference<Parent> root = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Parent entry = ui.stage().getScene().getRoot();
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                control(entry, "#publishedAssessmentList", ListView.class).getSelectionModel().select(0);
+                control(entry, "#startExaminationButton", Button.class).fire();
+                ui.navigation().replace(View.QUESTION, QuestionController.class, controller::set);
+                root.set(ui.stage().getScene().getRoot());
+                selectQuestionOption(root.get(), ui.coordinator().currentQuestion().correctAnswerId());
+            });
+            awaitFxCondition(() -> !control(root.get(), "#submitButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                var session = ui.coordinator().session().orElseThrow();
+                var descriptor = ui.coordinator().executionDescriptor().orElseThrow();
+                var deadline = ui.coordinator().deadline().orElseThrow();
+                ToggleButton selected = questionOptions(root.get()).stream()
+                        .filter(ToggleButton::isSelected).findFirst().orElseThrow();
+                for (int[] size : List.of(new int[]{1920, 1080}, new int[]{1366, 768},
+                        new int[]{2560, 1440}, new int[]{800, 680})) {
+                    layoutAt(root.get(), size[0], size[1]);
+                    Label promptLabel = control(root.get(), "#promptLabel", Label.class);
+                    assertTrue(promptLabel.isWrapText());
+                    assertTrue(promptLabel.getHeight() > promptLabel.getFont().getSize() * 2);
+                    assertFalse(promptLabel.isNeedsLayout());
+                    assertEquals(2, root.get().lookupAll(".question-option-image").size());
+                    for (var label : root.get().lookupAll(".answer-text")) {
+                        Label caption = (Label) label;
+                        assertTrue(caption.isWrapText());
+                        assertTrue(caption.getHeight() > caption.getFont().getSize() * 2,
+                                () -> "Wrapped answer viewport " + caption.getWidth() + "×" + caption.getHeight()
+                                        + " at " + size[0] + "×" + size[1]);
+                    }
+                    assertFalse(control(root.get(), "#feedbackLabel", Label.class).isVisible());
+                    assertActionsReachable(root.get(), size[0], size[1]);
+                    assertTrue(selected.isSelected());
+                    assertEquals(session, ui.coordinator().session().orElseThrow());
+                    assertEquals(descriptor, ui.coordinator().executionDescriptor().orElseThrow());
+                    assertEquals(deadline, ui.coordinator().deadline().orElseThrow());
+                }
+                control(root.get(), "#inspectImageButton", Button.class).fire();
+                Stage inspection = inspectionFor(ui.stage());
+                clock.advance(Duration.ofSeconds(2));
+                assertEquals(Duration.ofSeconds(3), ui.coordinator().remainingTime().orElseThrow());
+                assertEquals(session, ui.coordinator().session().orElseThrow());
+                assertTrue(selected.isSelected());
+                clock.advance(Duration.ofSeconds(3));
+                controller.get().refreshRemainingTime();
+                assertFalse(inspection.isShowing());
+                var completion = ui.coordinator().completion().orElseThrow();
+                assertEquals(ua.passporttrainer.model.QuizCompletionReason.TIMED_OUT, completion.reason());
+                var saved = application.resultRepository().findById(session.id()).orElseThrow();
+                assertEquals(0, saved.correctAnswers());
+                assertEquals(1, saved.totalQuestions());
+                assertNull(saved.userId());
+                assertEquals(ua.passporttrainer.model.AssessmentSource.AUTHORED, saved.assessmentSource());
+                assertEquals(publication.versionId(), saved.assessmentProvenance().orElseThrow().versionId());
+                controller.get().refreshRemainingTime();
+                assertEquals(saved, application.resultRepository().findById(session.id()).orElseThrow());
+            });
+        } finally {
+            onFxThread(ui.stage()::close);
+        }
+    }
+
+    @Test
+    void learningDocumentAndInspectionGrowWithoutChangingDocumentNavigation() throws Exception {
+        Path database = temporaryDirectory.resolve("responsive-learning.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var coordinator = sessionCoordinator(catalogue);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("learning-application.sqlite"));
+        AtomicReference<Stage> stage = new AtomicReference<>();
+        AtomicReference<Parent> root = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                stage.set(new Stage());
+                var navigation = new NavigationService(stage.get(), RESOURCES,
+                        mapFactory(catalogue, application, coordinator, ignored -> true, false));
+                navigation.show(View.LEARNING_BROWSER, LearningBrowserController.class,
+                        controller -> controller.showEntity(
+                                catalogue.learningService().findEligibleEntities().getFirst().entityId()));
+                stage.get().show();
+                root.set(stage.get().getScene().getRoot());
+            });
+            awaitFxCondition(() -> !control(root.get(), "#inspectImageButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                ImageView image = control(root.get(), "#passportImageView", ImageView.class);
+                String counter = control(root.get(), "#documentCounterLabel", Label.class).getText();
+                for (int[] size : List.of(new int[]{1366, 768}, new int[]{1920, 1080},
+                        new int[]{2560, 1440})) {
+                    layoutAt(root.get(), size[0], size[1]);
+                    assertDocumentFits(image, control(root.get(), "#imagePane", StackPane.class));
+                    assertPrimaryGrowth(image);
+                    Bounds next = control(root.get(), "#nextButton", Button.class)
+                            .localToScene(control(root.get(), "#nextButton", Button.class).getLayoutBounds());
+                    assertTrue(next.getMaxY() <= size[1]);
+                }
+                control(root.get(), "#inspectImageButton", Button.class).fire();
+                dismissInspection(inspectionFor(stage.get()));
+                assertEquals(counter, control(root.get(), "#documentCounterLabel", Label.class).getText());
+                assertTrue(coordinator.session().isEmpty());
+                control(root.get(), "#nextButton", Button.class).fire();
+                assertNotEquals(counter, control(root.get(), "#documentCounterLabel", Label.class).getText());
+            });
+        } finally {
+            if (stage.get() != null) onFxThread(stage.get()::close);
+        }
+    }
+
+    private static void assertPrimaryGrowth(ImageView image) {
+        assertTrue(image.getFitWidth() >= 420 && image.getFitHeight() >= 300);
+        double oldScale = Math.min(380 / image.getImage().getWidth(), 210 / image.getImage().getHeight());
+        double newScale = image.getBoundsInParent().getHeight() / image.getImage().getHeight();
+        assertTrue(newScale > oldScale * 1.5);
+    }
+
+    private static void layoutAt(Parent root, double width, double height) {
+        root.applyCss();
+        ((Region) root).resize(width, height);
+        root.layout();
+        root.applyCss();
+        root.layout();
+    }
+
+    private static void assertDocumentFits(ImageView image, StackPane viewport) {
+        assertTrue(image.isPreserveRatio());
+        assertEquals(image.getImage().getWidth() / image.getImage().getHeight(),
+                image.getBoundsInParent().getWidth() / image.getBoundsInParent().getHeight(), 0.001);
+        assertTrue(viewport.getLayoutBounds().contains(image.getBoundsInParent()));
+    }
+
+    private static void assertActionsReachable(Parent root, double width, double height) {
+        for (String id : List.of("#submitButton", "#nextButton", "#backButton")) {
+            Button action = control(root, id, Button.class);
+            Bounds bounds = action.localToScene(action.getLayoutBounds());
+            assertTrue(bounds.getMinX() >= 0 && bounds.getMaxX() <= width);
+            assertTrue(bounds.getMinY() >= 0 && bounds.getMaxY() <= height);
+            assertTrue(action.getHeight() >= 44);
+        }
+    }
+
+    private static Stage inspectionFor(Stage owner) {
+        return Window.getWindows().stream().filter(Stage.class::isInstance).map(Stage.class::cast)
+                .filter(window -> window != owner && window.getOwner() == owner && window.isShowing())
+                .findFirst().orElseThrow();
+    }
+
+    private static void dismissInspection(Stage inspection) {
+        inspection.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
+                false, false, false, false));
+        assertFalse(inspection.isShowing());
     }
 
     @Test
@@ -758,7 +1074,7 @@ class CatalogueUiSmokeTest {
             onFxThread(() -> {
                 Parent question = questionRoot.get();
                 assertEquals(3.0, control(question, "#subjectImageView", ImageView.class).getImage().getWidth());
-                assertEquals(2, questionOptions(question).stream().filter(option -> option.getGraphic() != null).count());
+                assertEquals(2, question.lookupAll(".question-option-image").size());
                 selectQuestionOption(question, ui.coordinator().currentQuestion().correctAnswerId());
                 control(question, "#submitButton", Button.class).fire();
                 assertFalse(control(question, "#feedbackLabel", Label.class).isVisible());
@@ -1143,18 +1459,13 @@ class CatalogueUiSmokeTest {
                 stage.show();
                 Parent root = stage.getScene().getRoot();
                 rootReference.set(root);
-                assertEquals("Authored text prompt\nChoose one answer",
-                        control(root, "#promptLabel", Label.class).getText());
                 assertFalse(control(root, "#subjectImagePane", StackPane.class).isVisible());
                 assertEquals(4, questionOptions(root).size());
-                assertTrue(questionOptions(root).stream().allMatch(option -> option.getGraphic() == null));
                 assertFalse(control(root, "#feedbackLabel", Label.class).isVisible());
                 selectQuestionOption(root, coordinator.currentQuestion().correctAnswerId());
                 control(root, "#submitButton", Button.class).fire();
                 assertFalse(control(root, "#feedbackLabel", Label.class).isVisible());
                 control(root, "#nextButton", Button.class).fire();
-                assertEquals("Authored image prompt\nChoose one answer",
-                        control(root, "#promptLabel", Label.class).getText());
             });
             awaitFxCondition(() -> rootReference.get().lookupAll(".question-option").size() == 4
                     && !control(rootReference.get(), "#subjectLoadingIndicator",
@@ -1171,8 +1482,9 @@ class CatalogueUiSmokeTest {
                 assertFalse(subject.getImage().isError());
                 var options = questionOptions(root);
                 assertEquals(List.of("Alpha", "Beta", "Delta", "Gamma"),
-                        options.stream().map(ToggleButton::getText).sorted().toList());
-                assertEquals(2, options.stream().filter(option -> option.getGraphic() != null).count());
+                        root.lookupAll(".image-option-label").stream().map(Label.class::cast)
+                                .map(Label::getText).sorted().toList());
+                assertEquals(2, root.lookupAll(".question-option-image").size());
                 assertFalse(control(root, "#errorLabel", Label.class).isVisible());
                 selectQuestionOption(root, coordinator.currentQuestion().correctAnswerId());
                 assertFalse(control(root, "#submitButton", Button.class).isDisabled());
@@ -4362,6 +4674,7 @@ class CatalogueUiSmokeTest {
     }
 
     private static List<ToggleButton> questionOptions(Parent questionRoot) {
+        questionRoot.applyCss();
         return questionRoot.lookupAll(".question-option").stream()
                 .map(ToggleButton.class::cast)
                 .toList();

@@ -272,16 +272,6 @@
     -fx-opacity: 1;
 }
 
-.image-question-option {
-    -fx-min-width: 240px;
-    -fx-min-height: 175px;
-    -fx-padding: 8px;
-}
-
-.question-option-image {
-    -fx-min-width: 205px;
-    -fx-min-height: 138px;
-}
 
 .image-option-label {
     -fx-text-fill: #f8fafc;
@@ -414,4 +404,36 @@
     -fx-border-radius: 6px;
     -fx-background-radius: 6px;
     -fx-font-size: 14px;
+}
+
+/* Font role min/preferred/max tokens and bindings live in ResponsivePresentation. */
+.responsive-learner .option-marker {
+    -fx-text-fill: #f8fafc;
+}
+.responsive-learner .button,
+.responsive-learner .toggle-button {
+    -fx-min-height: 44px;
+    -fx-wrap-text: true;
+}
+.responsive-learner .question-option {
+    -fx-padding: 16px;
+    -fx-graphic-text-gap: 16px;
+}
+.responsive-learner .document-option-card {
+    -fx-content-display: graphic-only;
+    -fx-alignment: center;
+}
+.responsive-learner .question-option-image {
+    -fx-padding: 12px;
+    -fx-background-color: rgba(15, 23, 42, 0.72);
+    -fx-background-radius: 6px;
+}
+.responsive-learner .question-option:focused,
+.responsive-learner .button:focused {
+    -fx-border-color: #f8fafc;
+    -fx-border-width: 2px;
+    -fx-border-style: segments(4, 3);
+}
+.responsive-learner .question-option:selected {
+    -fx-border-width: 2px;
 }

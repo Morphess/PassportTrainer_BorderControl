@@ -2,12 +2,15 @@ package ua.passporttrainer.controller;
 
 import java.net.URI;
 import java.text.MessageFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 
 import javafx.animation.KeyFrame;
+import javafx.beans.binding.Bindings;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -23,6 +26,9 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import ua.passporttrainer.model.QuizMode;
@@ -34,6 +40,8 @@ import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.QuestionOptionPresentation;
 import ua.passporttrainer.presentation.QuestionPresentation;
 import ua.passporttrainer.presentation.QuestionPresentationMapper;
+import ua.passporttrainer.presentation.ImageInspection;
+import ua.passporttrainer.presentation.ResponsivePresentation;
 import ua.passporttrainer.service.AccountSessionService;
 import ua.passporttrainer.service.QuizAnswerSubmissionResult;
 import ua.passporttrainer.service.QuizSessionCoordinator;
@@ -62,6 +70,7 @@ public final class QuestionController {
     }
     private final ToggleGroup optionGroup = new ToggleGroup();
     private final Map<String, ToggleButton> optionControls = new LinkedHashMap<>();
+    private final List<StackPane> optionImageViewports = new ArrayList<>();
     private boolean answerSubmitted;
     private boolean completionReady;
     private boolean imageFailure;
@@ -70,6 +79,15 @@ public final class QuestionController {
     private QuizMode mode;
     private Timeline countdown;
     private boolean resultShown;
+    private boolean promptHasImage;
+    private boolean optionsHaveImages;
+    private int optionColumns;
+    private boolean sideBySide;
+    @FXML private ScrollPane questionScroll;
+    @FXML private GridPane questionContentGrid;
+    @FXML private Button inspectImageButton;
+    @FXML private ScrollPane questionHeaderScroll;
+    @FXML private VBox questionHeading;
 
     @FXML
     private BorderPane questionRoot;
@@ -148,6 +166,12 @@ public final class QuestionController {
         submitButton.setText(resources.getString(modeKey("submit")));
 
 
+        ResponsivePresentation.attach(questionRoot);
+        ResponsivePresentation.bindHeader(questionHeaderScroll, questionHeading, questionRoot);
+        ResponsivePresentation.bindDocument(subjectImageView, subjectImagePane);
+        inspectImageButton.disableProperty().bind(subjectLoadingIndicator.visibleProperty()
+                .or(Bindings.isNull(subjectImageView.imageProperty())));
+        questionScroll.viewportBoundsProperty().addListener(observable -> layoutResponsiveContent());
         subjectImageView.setAccessibleText(resources.getString("question.imageSubjectAccessible"));
         optionGroup.selectedToggleProperty().addListener((observable, previous, current) -> updateSubmitState());
         if (sessionCoordinator.pollCompletion().isEmpty()) {
@@ -337,6 +361,7 @@ public final class QuestionController {
         pendingImages = 0;
         optionControls.clear();
         optionGroup.getToggles().clear();
+        optionImageViewports.clear();
         textOptionsBox.getChildren().clear();
         imageOptionsGrid.getChildren().clear();
         subjectImageView.setImage(null);
@@ -368,107 +393,164 @@ public final class QuestionController {
                         : modeKey("next")
         ));
 
-        switch (presentation.layout()) {
-            case IMAGE_SUBJECT_TEXT_OPTIONS -> showImageSubjectQuestion(presentation);
-            case TEXT_SUBJECT_IMAGE_OPTIONS -> showImageOptionQuestion(presentation);
-            case AUTHORED_FLEXIBLE -> showAuthoredQuestion(presentation);
-        }
+        showPresentation(presentation);
         updateSubmitState();
     }
 
-    private void showAuthoredQuestion(QuestionPresentation presentation) {
-        if (!(questionRoot.getCenter() instanceof ScrollPane)) {
-            var content = questionRoot.getCenter();
-            questionRoot.setCenter(null);
-            ScrollPane scrolling = new ScrollPane(content);
-            scrolling.setFitToWidth(true);
-            scrolling.getStyleClass().add("question-scroll");
-            BorderPane.setMargin(scrolling, BorderPane.getMargin(content));
-            questionRoot.setCenter(scrolling);
+    private void showPresentation(QuestionPresentation presentation) {
+        var subject = presentation.subject();
+        promptHasImage = subject.imageSubject() || subject.mediaLocation().isPresent();
+        optionsHaveImages = presentation.options().stream()
+                .anyMatch(option -> option.imageOption() || option.mediaLocation().isPresent());
+        subjectTextLabel.setText(subject.text());
+        setVisible(subjectTextLabel, !subject.text().isBlank()
+                && !subject.text().equals(presentation.prompt()));
+        setVisible(subjectImagePane, promptHasImage);
+        setVisible(inspectImageButton, promptHasImage);
+        setVisible(textOptionsBox, !optionsHaveImages);
+        setVisible(imageOptionsGrid, optionsHaveImages);
+        optionColumns = 0;
+        if (promptHasImage) {
+            if (subject.mediaLocation().isPresent()) {
+                loadImage(subjectImageView, subjectLoadingIndicator,
+                        subject.mediaLocation().orElseThrow(), imageLoadVersion);
+            } else {
+                loadImage(subjectImageView, subjectLoadingIndicator,
+                        subject.imageRelativePath(), imageLoadVersion);
+            }
         }
-        setVisible(subjectTextLabel, false);
-        setVisible(subjectImagePane, presentation.subject().mediaLocation().isPresent());
-        setVisible(textOptionsBox, true);
-        setVisible(imageOptionsGrid, false);
-        presentation.subject().mediaLocation().ifPresent(location ->
-                loadImage(subjectImageView, subjectLoadingIndicator, location, imageLoadVersion));
-        for (QuestionOptionPresentation option : presentation.options()) {
-            ToggleButton control = new ToggleButton(option.label());
-            configureOptionControl(control, option);
-            control.setMaxWidth(Double.MAX_VALUE);
-            control.setWrapText(true);
-            option.mediaLocation().ifPresent(location -> {
-                ImageView image = new ImageView();
-                image.setFitWidth(190.0);
-                image.setFitHeight(135.0);
-                image.setPreserveRatio(true);
-                image.setSmooth(true);
-                image.setAccessibleText(option.label());
-                ProgressIndicator loading = new ProgressIndicator();
-                loading.setMaxSize(40.0, 40.0);
-                StackPane pane = new StackPane(image, loading);
-                pane.getStyleClass().add("question-option-image");
-                control.setGraphic(pane);
-                control.setContentDisplay(ContentDisplay.TOP);
-                loadImage(image, loading, location, imageLoadVersion);
-            });
-            textOptionsBox.getChildren().add(control);
-        }
-    }
-
-    private void showImageSubjectQuestion(QuestionPresentation presentation) {
-        setVisible(subjectTextLabel, false);
-        setVisible(subjectImagePane, true);
-        setVisible(textOptionsBox, true);
-        setVisible(imageOptionsGrid, false);
-        loadImage(
-                subjectImageView,
-                subjectLoadingIndicator,
-                presentation.subject().imageRelativePath(),
-                imageLoadVersion
-        );
-
-        for (QuestionOptionPresentation option : presentation.options()) {
-            ToggleButton control = new ToggleButton(option.label());
-            configureOptionControl(control, option);
-            control.setMaxWidth(Double.MAX_VALUE);
-            control.setWrapText(true);
-            textOptionsBox.getChildren().add(control);
-        }
-    }
-
-    private void showImageOptionQuestion(QuestionPresentation presentation) {
-        subjectTextLabel.setText(presentation.subject().text());
-        setVisible(subjectTextLabel, true);
-        setVisible(subjectImagePane, false);
-        setVisible(textOptionsBox, false);
-        setVisible(imageOptionsGrid, true);
-
         for (int index = 0; index < presentation.options().size(); index++) {
             QuestionOptionPresentation option = presentation.options().get(index);
-            ToggleButton control = new ToggleButton();
+            ToggleButton control = new ToggleButton(optionsHaveImages ? "" : option.label());
             configureOptionControl(control, option);
-            control.getStyleClass().add("image-question-option");
-
-            ImageView imageView = new ImageView();
-            imageView.setFitWidth(190.0);
-            imageView.setFitHeight(135.0);
-            imageView.setPreserveRatio(true);
-            imageView.setSmooth(true);
-            imageView.setAccessibleText(option.label());
-            ProgressIndicator loading = new ProgressIndicator();
-            loading.setMaxSize(40.0, 40.0);
-            StackPane imagePane = new StackPane(imageView, loading);
-            imagePane.getStyleClass().add("question-option-image");
-            Label neutralLabel = new Label(option.label());
-            neutralLabel.getStyleClass().add("image-option-label");
-            VBox card = new VBox(5.0, imagePane, neutralLabel);
+            control.setMinWidth(0);
+            control.setMaxWidth(Double.MAX_VALUE);
+            control.setWrapText(true);
+            Label marker = new Label(optionMarker(index));
+            marker.getStyleClass().add("option-marker");
+            String markerText = marker.getText();
+            control.selectedProperty().addListener((observable, previous, selected) ->
+                    marker.setText(selected ? "✓ " + markerText : markerText));
+            if (!optionsHaveImages) {
+                control.setGraphic(marker);
+                control.setContentDisplay(ContentDisplay.LEFT);
+                textOptionsBox.getChildren().add(control);
+                ResponsivePresentation.register(questionRoot, control);
+                continue;
+            }
+            control.getStyleClass().add("document-option-card");
+            control.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            Label caption = new Label(option.label());
+            caption.setWrapText(true);
+            caption.setMinWidth(0);
+            caption.setMaxWidth(Double.MAX_VALUE);
+            caption.getStyleClass().addAll("image-option-label", "answer-text");
+            HBox heading = new HBox(12, marker, caption);
+            heading.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(caption, Priority.ALWAYS);
+            VBox card = new VBox(12, heading);
+            card.setMinWidth(0);
             card.setAlignment(Pos.CENTER);
+            card.prefWidthProperty().bind(Bindings.max(1, control.widthProperty().subtract(32)));
+            if (option.imageOption() || option.mediaLocation().isPresent()) {
+                ImageView image = new ImageView();
+                image.setAccessibleText(java.text.MessageFormat.format(
+                        resources.getString("question.imageOptionAccessible"), index + 1));
+                ProgressIndicator loading = new ProgressIndicator();
+                loading.setMaxSize(40, 40);
+                StackPane viewport = new StackPane(image, loading);
+                // Avoid a computed minimum feeding the previously fitted image height back into layout.
+                viewport.setMinSize(0, 0);
+                viewport.setPrefWidth(420);
+                viewport.getStyleClass().add("question-option-image");
+                optionImageViewports.add(viewport);
+                ResponsivePresentation.bindDocument(image, viewport);
+                Button inspect = new Button(resources.getString("imageInspection.openCompact"));
+                inspect.setAccessibleText(MessageFormat.format(
+                        resources.getString("imageInspection.optionAccessible"), index + 1));
+                inspect.getStyleClass().add("image-inspection-button");
+                inspect.disableProperty().bind(loading.visibleProperty()
+                        .or(Bindings.isNull(image.imageProperty())));
+                inspect.setOnAction(event -> ImageInspection.show(image, resources));
+                heading.getChildren().add(inspect);
+                card.getChildren().add(viewport);
+                if (option.mediaLocation().isPresent()) {
+                    loadImage(image, loading, option.mediaLocation().orElseThrow(), imageLoadVersion);
+                } else {
+                    loadImage(image, loading, option.imageRelativePath(), imageLoadVersion);
+                }
+            }
             control.setGraphic(card);
-            control.setText("");
-            imageOptionsGrid.add(control, index % 2, index / 2);
-            loadImage(imageView, loading, option.imageRelativePath(), imageLoadVersion);
+            ResponsivePresentation.register(questionRoot, control);
+            imageOptionsGrid.getChildren().add(control);
         }
+        questionScroll.setVvalue(0);
+        layoutResponsiveContent();
+    }
+
+    private void layoutResponsiveContent() {
+        double width = Math.min(2200, Math.max(0, questionScroll.getViewportBounds().getWidth() - 24));
+        boolean horizontal = promptHasImage && !optionsHaveImages && width >= 1050;
+        if (horizontal != sideBySide || questionContentGrid.getColumnConstraints().isEmpty()) {
+            sideBySide = horizontal;
+            questionContentGrid.getColumnConstraints().clear();
+            if (horizontal) {
+                questionContentGrid.getColumnConstraints().addAll(column(62), column(38));
+            } else {
+                questionContentGrid.getColumnConstraints().add(column(100));
+            }
+        }
+        GridPane.setColumnIndex(subjectImagePane, 0);
+        GridPane.setRowIndex(subjectImagePane, 0);
+        GridPane.setColumnIndex(textOptionsBox, horizontal ? 1 : 0);
+        GridPane.setRowIndex(textOptionsBox, horizontal || !promptHasImage ? 0 : 1);
+        GridPane.setColumnIndex(imageOptionsGrid, 0);
+        GridPane.setRowIndex(imageOptionsGrid, promptHasImage ? 1 : 0);
+        subjectImagePane.setPrefHeight(Math.clamp(
+                questionScroll.getViewportBounds().getHeight() - 24, 330, 880));
+        if (optionsHaveImages) {
+            int columns = width >= 900 ? 2 : 1;
+            if (columns != optionColumns) {
+                optionColumns = columns;
+                imageOptionsGrid.getColumnConstraints().clear();
+                for (int index = 0; index < columns; index++) {
+                    imageOptionsGrid.getColumnConstraints().add(column(100.0 / columns));
+                }
+                for (int index = 0; index < imageOptionsGrid.getChildren().size(); index++) {
+                    var control = imageOptionsGrid.getChildren().get(index);
+                    GridPane.setColumnIndex(control, index % columns);
+                    GridPane.setRowIndex(control, index / columns);
+                    GridPane.setHgrow(control, Priority.ALWAYS);
+                }
+            }
+            double rows = Math.ceil((double) imageOptionsGrid.getChildren().size() / optionColumns);
+            double headingHeight = subjectTextLabel.isManaged()
+                    ? subjectTextLabel.prefHeight(Math.min(1800, width)) + 18 : 0;
+            // Reserve body insets, row gaps and the card heading/touch target outside the image.
+            double availableHeight = questionScroll.getViewportBounds().getHeight() - 18 - headingHeight
+                    - imageOptionsGrid.getVgap() * (rows - 1);
+            double imageHeight = Math.clamp(availableHeight / rows - 96, 264, 600);
+            for (StackPane viewport : optionImageViewports) {
+                viewport.setPrefHeight(imageHeight);
+            }
+        }
+    }
+
+    private static ColumnConstraints column(double percent) {
+        ColumnConstraints column = new ColumnConstraints();
+        column.setPercentWidth(percent);
+        column.setMinWidth(0);
+        column.setHgrow(Priority.ALWAYS);
+        return column;
+    }
+
+    private static String optionMarker(int index) {
+        return index < 26 ? Character.toString('A' + index) : Integer.toString(index + 1);
+    }
+
+    @FXML
+    private void inspectImage() {
+        ImageInspection.show(subjectImageView, resources);
     }
 
     private void configureOptionControl(

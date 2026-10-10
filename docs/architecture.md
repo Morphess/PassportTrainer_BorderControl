@@ -2,7 +2,7 @@
 
 ## Мета
 
-Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Catalogue/review tooling залишається read-only; catalogue/map/Learning/Training, generated/authored/hybrid Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14H додає geographic foundations/V009; Stage 14I робить World Map основним START із scope-aware navigation. Responsive presentation — Stage 14J, terminology — Stage 14K, final integration — Stage 14L. Active-session persistence та Windows packaging залишаються майбутніми етапами.
+Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Catalogue/review tooling залишається read-only; catalogue/map/Learning/Training, generated/authored/hybrid Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14H додає geographic foundations/V009; Stage 14I робить World Map основним START із scope-aware navigation; Stage 14J реалізує responsive shared learner presentation. Terminology — Stage 14K, final integration — Stage 14L. Active-session persistence та Windows packaging залишаються майбутніми етапами.
 
 ## Шари та дозволені залежності
 
@@ -316,7 +316,17 @@ AUTHORED/HYBRID descriptor retains immutable publication scope; generated descri
 
 Selected/return scope — controller-owned immutable values, передані existing `NavigationService` initializers до Learning/Training/Examination/question/result controllers. History Back зберігає original root/context; result map return робить scoped `resetTo(START)`. Current execution scope показується з retained descriptor, а не з return context: WORLD entry може запустити EUROPE publication і повернутися до WORLD без reinterpretation snapshot. Таймер, abandonment, ownership/provenance і shared QuizSession lifecycle залишаються authoritative runtime boundaries.
 
-Compact secondary navigation містить Catalogue, My Results, account/session actions та Admin tools; Admin visibility не заміняє service/factory authorization. Primary map і scope side panels використовують resizable layout/scroll containers; Stage 14J ще володіє responsive question/image/typography redesign, Stage 14K — terminology. Schema лишається V009.
+Compact secondary navigation містить Catalogue, My Results, account/session actions та Admin tools; Admin visibility не заміняє service/factory authorization. Primary map і scope side panels використовують resizable layout/scroll containers; shared responsive learner presentation реалізовано у Stage 14J, Stage 14K володіє terminology. Schema лишається V009.
+
+### Responsive learner presentation — Stage 14J
+
+`ResponsivePresentation` є JavaFX presentation helper, не domain/runtime policy. Root-owned bounded font roles централізують min/preferred/max typography; quantized container scale і shared per-role Font bindings не створюють font object на кожен pixel resize. CSS визначає semantic appearance, focus/selection та logical touch targets, а не business state.
+
+`QuestionController` вибирає layout за content shape, не GENERATED/AUTHORED/HYBRID source: image prompt + text answers переходить між двома колонками і vertical stack; image/mixed options використовують один selectable GridPane із двома колонками на wide viewport та однією на narrow viewport. Card/header budgets, wrapping і ScrollPane fallback зберігають документи readable та footer actions reachable. Learning використовує ті самі typography/document bindings.
+
+Primary та option ImageViews мають `preserveRatio=true`, width/height bindings до padded viewport і upper bounds 1100×850 logical units; важливий вміст не crop-иться. `ImageInspection` відкриває neutral owned nonblocking window із тим самим loaded image, keyboard Escape/Close та cleanup при source detach/replacement. Viewer не знає correct answer, coordinator, session або clock; deadline продовжує діяти і timeout navigation закриває detached inspection.
+
+Application Stage стартує maximized, resizable, не forced fullscreen. Layout/font/grid updates не створюють session чи нові answer identities, не скидають selection/deadline і не пишуть results. Disclosure, completion, ownership/provenance і timeout залишаються existing service/coordinator boundaries; migrations та protected data незмінні.
 
 ### Runtime question/session invariants
 `QuizQuestion` вимагає щонайменше два options з унікальними stable IDs, рівно одну correct option та type-specific shape. `QuizSession` зберігає незмінні question/answer invariants. Normal lifecycle completion вимагає всіх відповідей; лише typed `QuizSessionCompletion` із reason `TIMED_OUT` дозволяє incomplete Examination summary. `ExamResult` зберігає canonical IDs, nullable user, descriptor-derived source/provenance, timestamps і correct/total counts; incorrect count, percentage та duration обчислюються. `AUTHORED`/`HYBRID` results вимагають immutable assessment ID/version.
