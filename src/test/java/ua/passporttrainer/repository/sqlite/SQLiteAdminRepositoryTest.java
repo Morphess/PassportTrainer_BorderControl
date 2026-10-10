@@ -178,20 +178,7 @@ class SQLiteAdminRepositoryTest {
         );
         AssessmentDraftDefinition assessmentDraft = new AssessmentDraftDefinition(
                 assessment,
-                new AssessmentDraft(
-                        assessment.assessmentId(),
-                        1,
-                        List.of(),
-                        AssessmentOrderingPolicy.FIXED,
-                        false,
-                        Optional.empty(),
-                        OptionalInt.empty(),
-                        administrator.id(),
-                        NOW,
-                        administrator.id(),
-                        NOW,
-                        Optional.empty()
-                )
+                new AssessmentDraft(assessment.assessmentId(), 1, List.of(), AssessmentOrderingPolicy.FIXED, false, Optional.empty(), OptionalInt.empty(), administrator.id(), NOW, administrator.id(), NOW, Optional.empty(), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1)
         );
 
         assertEquals(media, context.mediaRepository().create(media));
@@ -292,20 +279,7 @@ class SQLiteAdminRepositoryTest {
             long administratorId,
             List<QuestionOption> options
     ) {
-        return new QuestionVersion(
-                versionId,
-                questionId,
-                versionNumber,
-                AuthoredQuestionType.THEORETICAL,
-                "Select the correct answer",
-                Optional.of("Choose one option"),
-                Optional.of("Only one option is correct"),
-                Optional.of("basic"),
-                Optional.empty(),
-                options,
-                administratorId,
-                NOW
-        );
+        return new QuestionVersion(versionId, questionId, versionNumber, AuthoredQuestionType.THEORETICAL, "Select the correct answer", Optional.of("Choose one option"), Optional.of("Only one option is correct"), Optional.of("basic"), Optional.empty(), options, administratorId, NOW, ua.passporttrainer.model.QuestionApplicability.unclassified());
     }
 
     private static int countRows(SQLiteConnectionProvider provider, String table)

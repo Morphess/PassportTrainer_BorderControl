@@ -44,6 +44,7 @@ public final class QuizGenerationService {
     private final PassportRepository passportRepository;
     private final Clock clock;
     private final LongFunction<? extends RandomGenerator> randomFactory;
+    private final ua.passporttrainer.geography.GeographyRegistry geographyRegistry;
 
     public QuizGenerationService(PassportRepository passportRepository, Clock clock) {
         this(passportRepository, clock, SplittableRandom::new);
@@ -54,9 +55,22 @@ public final class QuizGenerationService {
             Clock clock,
             LongFunction<? extends RandomGenerator> randomFactory
     ) {
+        this(passportRepository, clock, randomFactory,
+                ua.passporttrainer.geography.GeographyRegistry.defaultRegistry());
+    }
+
+    public QuizGenerationService(PassportRepository passportRepository, Clock clock,
+            ua.passporttrainer.geography.GeographyRegistry geographyRegistry) {
+        this(passportRepository, clock, SplittableRandom::new, geographyRegistry);
+    }
+
+    public QuizGenerationService(PassportRepository passportRepository, Clock clock,
+            LongFunction<? extends RandomGenerator> randomFactory,
+            ua.passporttrainer.geography.GeographyRegistry geographyRegistry) {
         this.passportRepository = Objects.requireNonNull(passportRepository, "passportRepository");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.randomFactory = Objects.requireNonNull(randomFactory, "randomFactory");
+        this.geographyRegistry = Objects.requireNonNull(geographyRegistry, "geographyRegistry");
     }
 
     public QuizSession generate(QuizGenerationRequest request) {
@@ -153,11 +167,27 @@ public final class QuizGenerationService {
             );
         }
 
-        return QuestionSet.generated(questions);
+        return new QuestionSet(questions, ua.passporttrainer.model.QuestionSetExecutionDescriptor.generated(
+                request.geographicScope(), request.scopePolicy()));
     }
 
     private List<QuizCandidate> eligibleCandidates(QuizGenerationRequest request) {
-        List<QuizCandidate> ordered = passportRepository.findQuizEligibleCandidates().stream()
+        List<QuizCandidate> pool = passportRepository.findQuizEligibleCandidates();
+        if (request.geographicScope().continentCode().isPresent()) {
+            if (!request.scopePolicy().registryRevision().filter(geographyRegistry.revision()::equals).isPresent()) {
+                throw failure(QuizGenerationFailureReason.INVALID_REQUEST,
+                        "Unsupported geography registry revision: " + geographyRegistry.revision(), request, 0, null);
+            }
+            try {
+                pool = geographyRegistry.filterEligibleCandidates(pool, request.geographicScope());
+            } catch (ua.passporttrainer.geography.GeographyException cause) {
+                QuizGenerationException failure = failure(QuizGenerationFailureReason.INVALID_REQUEST,
+                        "Geographic candidate audit failed: " + cause.getMessage(), request, 0, null);
+                failure.initCause(cause);
+                throw failure;
+            }
+        }
+        List<QuizCandidate> ordered = pool.stream()
                 .filter(QuizCandidate::usable)
                 .filter(candidate -> withinScope(candidate, request))
                 .sorted(CANDIDATE_ORDER)

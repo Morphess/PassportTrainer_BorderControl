@@ -171,7 +171,7 @@ class HybridAssessmentExecutionTest {
         assertNotEquals(generatedSeed, AuthoredOrdering.mix(base ^ HybridQuestionSetProvider.AUTHORED_SEED));
         assertNotEquals(generatedSeed, AuthoredOrdering.mix(base ^ HybridQuestionSetProvider.COMPOSITION_SEED));
         var expected = fixture.generated().provide(new QuestionSetRequest(77, 0, QuizMode.EXAMINATION, generatedSeed,
-                new GeneratedExecutionDefinition(version.generatedComponent().orElseThrow().configuration(QuizMode.EXAMINATION))));
+                new GeneratedExecutionDefinition(version.generatedComponent().orElseThrow().configuration(QuizMode.EXAMINATION), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1)));
         for (int index = 0; index < expected.questions().size(); index++) {
             var generated = expected.questions().get(index);
             var actual = set.questions().get(index + 2);

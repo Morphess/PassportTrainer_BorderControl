@@ -38,6 +38,40 @@ public final class PublishedAssessmentQueryService {
         return List.copyOf(result);
     }
 
+    public List<AssessmentVersion> listLaunchableAssessments(ua.passporttrainer.model.GeographicScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        List<AssessmentVersion> versions = listLaunchableAssessments();
+        if (scope.continentCode().isEmpty()) {
+            return versions;
+        }
+        return versions.stream().filter(version -> version.geographicScope().equals(scope)).toList();
+    }
+
+    public AssessmentVersion resolveLatestLaunchableVersion(String assessmentId,
+            ua.passporttrainer.model.GeographicScope scope) {
+        return requireScope(resolveLatestLaunchableVersion(assessmentId), scope);
+    }
+
+    public AssessmentVersion resolveLaunchableVersion(String assessmentId, String versionId,
+            ua.passporttrainer.model.GeographicScope scope) {
+        return requireScope(resolveLaunchableVersion(assessmentId, versionId), scope);
+    }
+
+    public AssessmentVersion resolveHistoricalVersion(String assessmentId, String versionId,
+            ua.passporttrainer.model.GeographicScope scope) {
+        return requireScope(resolveHistoricalVersion(assessmentId, versionId), scope);
+    }
+
+    private static AssessmentVersion requireScope(AssessmentVersion version,
+            ua.passporttrainer.model.GeographicScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        if (scope.continentCode().isPresent() && !version.geographicScope().equals(scope)) {
+            throw new QuestionSetProvisionException(GEOGRAPHIC_SCOPE_FAILURE,
+                    "Publication does not match the selected geographic scope");
+        }
+        return version;
+    }
+
     public AssessmentVersion resolveLatestLaunchableVersion(String assessmentId) {
         requireLaunchableAggregate(assessmentId);
         return latest(assessmentId).orElseThrow(() -> new QuestionSetProvisionException(

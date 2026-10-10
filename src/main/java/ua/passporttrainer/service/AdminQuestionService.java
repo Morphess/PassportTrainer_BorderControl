@@ -213,7 +213,8 @@ public final class AdminQuestionService {
                 input.mediaId(),
                 input.options(),
                 createdBy,
-                createdAt
+                createdAt,
+                input.applicability()
         );
     }
 

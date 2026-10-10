@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import ua.passporttrainer.model.AuthoredQuestionType;
 import ua.passporttrainer.model.QuestionOption;
+import ua.passporttrainer.model.QuestionApplicability;
 
 /** Unpersisted authored content for an initial or subsequent immutable version. */
 public record QuestionVersionInput(
@@ -15,7 +16,8 @@ public record QuestionVersionInput(
         Optional<String> explanation,
         Optional<String> difficulty,
         List<QuestionOption> options,
-        Optional<String> mediaId
+        Optional<String> mediaId,
+        QuestionApplicability applicability
 ) {
     public QuestionVersionInput {
         instructions = Objects.requireNonNull(instructions, "instructions");
@@ -23,5 +25,6 @@ public record QuestionVersionInput(
         difficulty = Objects.requireNonNull(difficulty, "difficulty");
         options = List.copyOf(Objects.requireNonNull(options, "options"));
         mediaId = Objects.requireNonNull(mediaId, "mediaId");
+        applicability = Objects.requireNonNull(applicability, "applicability");
     }
 }

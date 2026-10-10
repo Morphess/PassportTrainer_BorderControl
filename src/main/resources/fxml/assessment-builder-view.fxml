@@ -65,6 +65,12 @@
                         <Label styleClass="section-title"
                                text="%assessmentBuilder.editor.policies" />
                         <HBox alignment="CENTER_LEFT" spacing="12.0">
+                            <Label styleClass="support-label" text="%geography.scope.label" />
+                            <ComboBox fx:id="geographicScopeComboBox" prefWidth="220.0" />
+                        </HBox>
+                        <Label fx:id="geographicCompatibilityLabel" styleClass="support-label"
+                               wrapText="true" />
+                        <HBox alignment="CENTER_LEFT" spacing="12.0">
                             <Label styleClass="support-label"
                                    text="%assessmentBuilder.editor.ordering" />
                             <ComboBox fx:id="orderingPolicyComboBox" prefWidth="220.0" />

@@ -11,6 +11,7 @@ public final class AssessmentPublicationException extends IllegalStateException 
         MISSING_QUESTION_VERSION,
         MISSING_QUESTION,
         QUESTION_NOT_ACTIVE,
+        INCOMPATIBLE_QUESTION_GEOGRAPHY,
         MISSING_MEDIA,
         ARCHIVED_MEDIA,
         UNRESOLVABLE_MEDIA,

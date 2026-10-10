@@ -109,7 +109,7 @@ The roadmap preserves the established architecture and product scope. Details re
 
 ## 12. Admin and Question Bank — Stage 14
 
-- **Status:** Stage 14A–14F authoring and GENERATED/AUTHORED/HYBRID Examination execution completed; final integration/hardening remains Stage 14G.
+- **Status:** Stage 14A–14F authoring/runtime and Stage 14H geographic foundations completed; the approved Stage 14G direction leads to map-centric navigation, responsive presentation, terminology, and final UX hardening.
 - **Goal:** add authored questions, media, assessments, and generated/authored/hybrid execution without coupling runtime quiz state to Admin persistence.
 - **Delivered in Stage 14A:** Admin authorization/service/repository boundaries, authored content/versioning model, source-provider strategy, media ownership, result compatibility, and staged implementation decisions.
 - **Delivered in Stage 14B.1:** checksummed application V3 foundation tables; immutable authored Question/Version/Option, media, and minimal assessment models; persistence-only repository contracts; transactional fresh/V2 upgrade and rollback coverage; unchanged generated quiz and passport-catalogue boundaries.
@@ -122,7 +122,8 @@ The roadmap preserves the established architecture and product scope. Details re
 - **Delivered in Stage 14F.2:** generic source request and authoritative execution descriptor; unchanged generated adapter; read-only latest/historical publication queries with published/draft coexistence; exact authored runtime mapping, managed/catalogue media preflight and deterministic ordering/options; additive answer-safe shared presentation and descriptor-driven summary provenance without migrations or authored entry UI.
 - **Delivered in Stage 14F.3:** generated/published source selection in the existing Examination entry; exact publication and localized stale/media/query failures; shared authored text/media execution for anonymous/USER/ADMIN; runtime-owned deadline and typed idempotent timeout with unanswered questions counted incorrect; descriptor-driven result provenance, immutable publication details, presentation-only countdown, and exact inclusive optional pass threshold; fake-clock, ownership, FXML/factory, native-window, and generated-regression verification without migrations or result-schema changes.
 - **Delivered in Stage 14F.4:** V008 immutable generated-component snapshots; minimal Hybrid Builder controls and real-pool publication preflight; exact Hybrid execution definitions; reused authored/generated providers with isolated stable child seeds, canonical/final ordering and sequential origin-remapped IDs; shared Examination entry, deadline/threshold/ownership and HYBRID result provenance; migration/domain/provider/failure/GUI/native regression without prior migration or result-schema changes.
-- **Next:** Stage 14G final integration/hardening.
+- **Delivered in Stage 14H:** V009 paired geographic scope/policy and immutable QuestionVersion applicability; pinned reviewed UN M49 registry and explicit 139-entity crosswalk; minimal Admin applicability/scope controls; exact authored publication compatibility; continent-filtered generated and Hybrid preflight/runtime; scoped Learning/Training, publication queries, retained descriptors, and JavaFX-independent availability boundary; preserved WORLD generation and protected data/history.
+- **Next:** Stage 14I map-centric main interface/navigation; Stage 14J responsive quiz/document presentation; Stage 14K normative terminology; Stage 14L final integration/UX hardening, then Stage 15 Windows release.
 - **Dependencies:** Stage 13 users/authorization/results and the Stage 12 question-provider/result-provenance boundaries.
 
 ## 13. Windows release — Stage 15

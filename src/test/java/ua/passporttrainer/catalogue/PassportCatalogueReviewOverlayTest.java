@@ -244,18 +244,7 @@ class PassportCatalogueReviewOverlayTest {
     }
 
     private static QuizGenerationRequest request() {
-        return new QuizGenerationRequest(
-                1L,
-                1L,
-                QuizMode.TRAINING,
-                1,
-                2,
-                Set.of(QuizQuestionType.DOCUMENT_TYPE),
-                Set.of(),
-                Set.of(),
-                Set.of(),
-                7L
-        );
+        return new QuizGenerationRequest(1L, 1L, QuizMode.TRAINING, 1, 2, Set.of(QuizQuestionType.DOCUMENT_TYPE), Set.of(), Set.of(), Set.of(), 7L, ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
     }
 
     private static int integer(Statement statement, String sql) throws Exception {

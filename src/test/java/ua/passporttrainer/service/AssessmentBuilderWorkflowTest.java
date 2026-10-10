@@ -486,18 +486,10 @@ class AssessmentBuilderWorkflowTest {
             String prompt,
             Optional<String> mediaId
     ) {
-        return new QuestionVersionInput(
-                AuthoredQuestionType.THEORETICAL,
-                prompt,
-                Optional.empty(),
-                Optional.of("Explanation"),
-                Optional.of("basic"),
-                List.of(
-                        new QuestionOption("correct", 0, "Correct", true, Optional.empty()),
-                        new QuestionOption("wrong", 1, "Wrong", false, Optional.empty())
-                ),
-                mediaId
-        );
+        return new QuestionVersionInput(AuthoredQuestionType.THEORETICAL, prompt, Optional.empty(), Optional.of("Explanation"), Optional.of("basic"), List.of(
+                new QuestionOption("correct", 0, "Correct", true, Optional.empty()),
+                new QuestionOption("wrong", 1, "Wrong", false, Optional.empty())
+        ), mediaId, ua.passporttrainer.model.QuestionApplicability.unclassified());
     }
 
     private static int rowCount(SQLiteConnectionProvider provider, String table)

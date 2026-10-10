@@ -15,8 +15,8 @@ final class SQLiteQuestionVersionWriter {
 
     private static final String INSERT_VERSION = "INSERT INTO question_versions ("
             + "version_id, question_id, version_number, question_type, prompt, instructions, "
-            + "explanation, difficulty, created_by, created_at, media_id"
-            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            + "explanation, difficulty, created_by, created_at, media_id, applicability_kind, continent_code"
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String INSERT_OPTION = "INSERT INTO question_options ("
             + "option_id, version_id, display_order, option_text, correct, media_id"
             + ") VALUES (?, ?, ?, ?, ?, ?)";
@@ -43,6 +43,8 @@ final class SQLiteQuestionVersionWriter {
             statement.setLong(9, version.createdBy());
             statement.setString(10, version.createdAt().toString());
             setOptionalText(statement, 11, version.mediaId());
+            statement.setString(12, version.applicability().kind().name());
+            setOptionalText(statement, 13, version.applicability().continentCode().map(Enum::name));
             if (statement.executeUpdate() != 1) {
                 throw new SQLException("Question version insert affected an unexpected row count");
             }

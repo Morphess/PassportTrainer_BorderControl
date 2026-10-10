@@ -22,6 +22,8 @@ import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AssessmentVersion;
 import ua.passporttrainer.model.GeneratedComponentDefinition;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.model.GeographicScopePolicy;
 import ua.passporttrainer.repository.AssessmentRepository;
 import ua.passporttrainer.repository.RepositoryAccessException;
 
@@ -32,11 +34,13 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
             + "created_by, created_at, updated_at";
     private static final String DRAFT_COLUMNS = "assessment_id, version_number, "
             + "ordering_policy, randomize_options, duration_seconds, pass_threshold_percent, "
-            + "created_by, created_at, updated_by, updated_at, generated_question_count, generation_policy_id";
+            + "created_by, created_at, updated_by, updated_at, generated_question_count, generation_policy_id, "
+            + "geographic_scope_kind, continent_code, scope_policy";
     private static final String VERSION_COLUMNS = "version_id, assessment_id, version_number, "
             + "title, description, question_count, ordering_policy, randomize_options, "
             + "duration_seconds, pass_threshold_percent, created_by, created_at, "
-            + "published_by, published_at, generated_question_count, generation_policy_id";
+            + "published_by, published_at, generated_question_count, generation_policy_id, "
+            + "geographic_scope_kind, continent_code, scope_policy";
 
     private final DatabaseConnectionProvider connectionProvider;
 
@@ -250,7 +254,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
     private static void insertDraft(Connection connection, AssessmentDraft draft)
             throws SQLException {
         String sql = "INSERT INTO assessment_drafts (" + DRAFT_COLUMNS
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             bindDraft(statement, draft);
             statement.executeUpdate();
@@ -262,7 +266,8 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
         String sql = "UPDATE assessment_drafts SET version_number = ?, "
                 + "ordering_policy = ?, randomize_options = ?, duration_seconds = ?, "
                 + "pass_threshold_percent = ?, updated_by = ?, updated_at = ?, "
-                + "generated_question_count = ?, generation_policy_id = ? "
+                + "generated_question_count = ?, generation_policy_id = ?, "
+                + "geographic_scope_kind = ?, continent_code = ?, scope_policy = ? "
                 + "WHERE assessment_id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, draft.versionNumber());
@@ -273,7 +278,8 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
             statement.setLong(6, draft.updatedBy());
             statement.setString(7, draft.updatedAt().toString());
             bindGeneratedComponent(statement, 8, draft.generatedComponent());
-            statement.setString(10, draft.assessmentId());
+            bindGeography(statement, 10, draft.geographicScope(), draft.scopePolicy());
+            statement.setString(13, draft.assessmentId());
             if (statement.executeUpdate() != 1) {
                 throw new SQLException("Unknown assessment draft: " + draft.assessmentId());
             }
@@ -293,6 +299,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
         statement.setLong(9, draft.updatedBy());
         statement.setString(10, draft.updatedAt().toString());
         bindGeneratedComponent(statement, 11, draft.generatedComponent());
+        bindGeography(statement, 13, draft.geographicScope(), draft.scopePolicy());
     }
 
     private static void insertDraftQuestions(Connection connection, AssessmentDraft draft)
@@ -312,7 +319,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
     private static void insertVersion(Connection connection, AssessmentVersion version)
             throws SQLException {
         String sql = "INSERT INTO assessment_versions (" + VERSION_COLUMNS
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, version.versionId());
             statement.setString(2, version.assessmentId());
@@ -329,6 +336,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
             statement.setLong(13, version.publishedBy());
             statement.setString(14, version.publishedAt().toString());
             bindGeneratedComponent(statement, 15, version.generatedComponent());
+            bindGeography(statement, 17, version.geographicScope(), version.scopePolicy());
             statement.executeUpdate();
         }
     }
@@ -493,7 +501,9 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
                     Instant.parse(resultSet.getString("created_at")),
                     resultSet.getLong("updated_by"),
                     Instant.parse(resultSet.getString("updated_at")),
-                    generatedComponent(resultSet)
+                    generatedComponent(resultSet),
+                    geography(resultSet),
+                    GeographicScopePolicy.valueOf(resultSet.getString("scope_policy"))
             );
         } catch (IllegalArgumentException | DateTimeParseException exception) {
             throw new SQLException("Invalid persisted assessment draft", exception);
@@ -521,11 +531,26 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
                     Instant.parse(resultSet.getString("created_at")),
                     resultSet.getLong("published_by"),
                     Instant.parse(resultSet.getString("published_at")),
-                    generatedComponent(resultSet)
+                    generatedComponent(resultSet),
+                    geography(resultSet),
+                    GeographicScopePolicy.valueOf(resultSet.getString("scope_policy"))
             );
         } catch (IllegalArgumentException | DateTimeParseException exception) {
             throw new SQLException("Invalid persisted assessment version", exception);
         }
+    }
+
+    private static GeographicScope geography(ResultSet rows) throws SQLException {
+        return GeographicScope.fromStorage(rows.getString("geographic_scope_kind"),
+                rows.getString("continent_code"));
+    }
+
+    private static void bindGeography(
+            PreparedStatement statement, int index, GeographicScope scope, GeographicScopePolicy policy
+    ) throws SQLException {
+        statement.setString(index, scope.kind());
+        setOptionalText(statement, index + 1, scope.continentCode().map(Enum::name));
+        statement.setString(index + 2, policy.name());
     }
 
     private static Optional<GeneratedComponentDefinition> generatedComponent(ResultSet rows)
@@ -659,6 +684,8 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
                 || !version.duration().equals(draft.duration())
                 || !version.passThresholdPercent().equals(draft.passThresholdPercent())
                 || !version.generatedComponent().equals(draft.generatedComponent())
+                || !version.geographicScope().equals(draft.geographicScope())
+                || version.scopePolicy() != draft.scopePolicy()
                 || version.createdBy() != draft.createdBy()
                 || !version.createdAt().equals(draft.createdAt())) {
             throw new IllegalArgumentException("Published version must exactly snapshot the draft");

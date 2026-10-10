@@ -150,7 +150,8 @@ class AuthoredExaminationExecutionTest {
                 new ua.passporttrainer.model.AssessmentExecutionPolicies(
                         descriptor.policies().orderingPolicy(), descriptor.policies().randomizeOptions(),
                         Optional.empty(), descriptor.policies().passThresholdPercent()),
-                descriptor.questionVersionMapping(), descriptor.publishedAssessmentDetails());
+                descriptor.questionVersionMapping(), descriptor.publishedAssessmentDetails(),
+                descriptor.geographicScope(), descriptor.scopePolicy());
         assertThrows(IllegalArgumentException.class, () -> fixture.context().examResultService()
                 .saveExamResult(995L, forged, untimedDescriptor));
         assertTrue(fixture.context().resultRepository().findById(995L).isEmpty());

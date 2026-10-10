@@ -52,7 +52,8 @@ public final class HybridQuestionSetProvider implements QuestionSetProvider {
             QuestionSet generatedSet;
             try {
                 generatedSet = generated.provide(new QuestionSetRequest(request.sessionId(), request.userId(),
-                        request.mode(), generatedSeed, new GeneratedExecutionDefinition(component.configuration(request.mode()))));
+                        request.mode(), generatedSeed, new GeneratedExecutionDefinition(component.configuration(request.mode()),
+                                version.geographicScope(), version.scopePolicy())));
             } catch (QuizGenerationException failure) {
                 throw new QuestionSetProvisionException(QuestionSetProvisionException.Reason.GENERATED_COMPONENT_FAILED,
                         "Generated component could not be provisioned", failure);

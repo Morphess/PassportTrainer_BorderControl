@@ -607,18 +607,7 @@ class QuizGenerationServiceTest {
             Set<String> entityIds,
             Set<DocumentType> documentTypes
     ) {
-        return new QuizGenerationRequest(
-                100,
-                7,
-                QuizMode.TRAINING,
-                questionCount,
-                optionCount,
-                questionTypes,
-                continentIds,
-                entityIds,
-                documentTypes,
-                seed
-        );
+        return new QuizGenerationRequest(100, 7, QuizMode.TRAINING, questionCount, optionCount, questionTypes, continentIds, entityIds, documentTypes, seed, ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
     }
 
     private static List<QuizCandidate> fixturePool() {

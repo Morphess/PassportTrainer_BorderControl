@@ -22,6 +22,7 @@ public final class QuestionValidationService {
 
     public void validateVersionInput(QuestionVersionInput input) {
         Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input.applicability(), "applicability");
         if (!SUPPORTED_TYPES.contains(input.questionType())) {
             throw new IllegalArgumentException("Unsupported authored question type");
         }

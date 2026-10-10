@@ -11,15 +11,20 @@ public record QuestionSetExecutionDescriptor(
         Optional<AssessmentProvenance> assessmentProvenance,
         AssessmentExecutionPolicies policies,
         Map<Long, String> questionVersionMapping,
-        Optional<PublishedAssessmentDetails> publishedAssessmentDetails
+        Optional<PublishedAssessmentDetails> publishedAssessmentDetails,
+        GeographicScope geographicScope,
+        GeographicScopePolicy scopePolicy
 ) {
     private static final QuestionSetExecutionDescriptor GENERATED = new QuestionSetExecutionDescriptor(
             AssessmentSource.GENERATED, Optional.empty(), AssessmentExecutionPolicies.generated(),
-            Map.of(), Optional.empty()
+            Map.of(), Optional.empty(), GeographicScope.world(), GeographicScopePolicy.LEGACY_WORLD_V1
     );
 
     public QuestionSetExecutionDescriptor {
         source = Objects.requireNonNull(source, "source");
+        geographicScope = Objects.requireNonNull(geographicScope, "geographicScope");
+        scopePolicy = Objects.requireNonNull(scopePolicy, "scopePolicy");
+        scopePolicy.validate(geographicScope);
         assessmentProvenance = Objects.requireNonNull(assessmentProvenance, "assessmentProvenance");
         policies = Objects.requireNonNull(policies, "policies");
         publishedAssessmentDetails = Objects.requireNonNull(
@@ -56,6 +61,18 @@ public record QuestionSetExecutionDescriptor(
         return GENERATED;
     }
 
+    public static QuestionSetExecutionDescriptor generated(
+            GeographicScope scope, GeographicScopePolicy policy
+    ) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(policy, "policy").validate(scope);
+        if (scope.equals(GeographicScope.world()) && policy == GeographicScopePolicy.LEGACY_WORLD_V1) {
+            return GENERATED;
+        }
+        return new QuestionSetExecutionDescriptor(AssessmentSource.GENERATED, Optional.empty(),
+                AssessmentExecutionPolicies.generated(), Map.of(), Optional.empty(), scope, policy);
+    }
+
     public static QuestionSetExecutionDescriptor authored(
             AssessmentVersion version, Map<Long, String> questionVersionMapping
     ) {
@@ -63,7 +80,8 @@ public record QuestionSetExecutionDescriptor(
                 AssessmentSource.AUTHORED,
                 Optional.of(new AssessmentProvenance(version.assessmentId(), version.versionId())),
                 AssessmentExecutionPolicies.fromVersion(version), questionVersionMapping,
-                Optional.of(new PublishedAssessmentDetails(version.title(), version.versionNumber()))
+                Optional.of(new PublishedAssessmentDetails(version.title(), version.versionNumber())),
+                version.geographicScope(), version.scopePolicy()
         );
     }
 
@@ -73,6 +91,7 @@ public record QuestionSetExecutionDescriptor(
                 AssessmentSource.HYBRID,
                 Optional.of(new AssessmentProvenance(version.assessmentId(), version.versionId())),
                 AssessmentExecutionPolicies.fromVersion(version), origins,
-                Optional.of(new PublishedAssessmentDetails(version.title(), version.versionNumber())));
+                Optional.of(new PublishedAssessmentDetails(version.title(), version.versionNumber())),
+                version.geographicScope(), version.scopePolicy());
     }
 }

@@ -27,6 +27,8 @@ import javafx.util.StringConverter;
 import ua.passporttrainer.media.InvalidManagedMediaException;
 import ua.passporttrainer.media.ManagedMediaResolutionException;
 import ua.passporttrainer.model.AuthoredQuestionType;
+import ua.passporttrainer.model.ContinentCode;
+import ua.passporttrainer.model.QuestionApplicability;
 import ua.passporttrainer.model.MediaMetadata;
 import ua.passporttrainer.model.Question;
 import ua.passporttrainer.model.QuestionLifecycleState;
@@ -68,6 +70,8 @@ public final class QuestionEditorController {
     private Label statusLabel;
     @FXML
     private ComboBox<AuthoredQuestionType> questionTypeComboBox;
+    @FXML
+    private ComboBox<QuestionApplicability> applicabilityComboBox;
     @FXML
     private TextArea promptField;
     @FXML
@@ -116,6 +120,7 @@ public final class QuestionEditorController {
     private void initialize() {
         requireInjectedFields();
         configureQuestionTypes();
+        configureApplicability();
         configureImageView(questionMediaPreview);
         editorTitleLabel.setText(resources.getString("questionBank.editor.createTitle"));
         lifecycleLabel.setText(resources.getString("questionBank.lifecycle.DRAFT"));
@@ -171,6 +176,34 @@ public final class QuestionEditorController {
         questionTypeComboBox.getSelectionModel().select(AuthoredQuestionType.THEORETICAL);
     }
 
+    private void configureApplicability() {
+        applicabilityComboBox.getItems().addAll(
+                QuestionApplicability.unclassified(),
+                QuestionApplicability.globalNeutral(),
+                QuestionApplicability.worldOnly()
+        );
+        for (ContinentCode code : ContinentCode.values()) {
+            applicabilityComboBox.getItems().add(QuestionApplicability.continent(code));
+        }
+        applicabilityComboBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(QuestionApplicability value) {
+                if (value == null) {
+                    return "";
+                }
+                return resources.getString(value.continentCode()
+                        .map(code -> "geography.continent." + code.name())
+                        .orElse("geography.applicability." + value.kind().name()));
+            }
+
+            @Override
+            public QuestionApplicability fromString(String value) {
+                throw new UnsupportedOperationException("Applicability is not editable text");
+            }
+        });
+        applicabilityComboBox.getSelectionModel().clearSelection();
+    }
+
     private void showVersion(Question question, QuestionVersion version) {
         boolean archived = question.lifecycleState() == QuestionLifecycleState.ARCHIVED;
         editorTitleLabel.setText(resources.getString(
@@ -185,6 +218,7 @@ public final class QuestionEditorController {
                 "questionBank.editor.currentVersion", version.versionNumber()
         ));
         questionTypeComboBox.getSelectionModel().select(version.questionType());
+        applicabilityComboBox.getSelectionModel().select(version.applicability());
         promptField.setText(version.prompt());
         instructionsField.setText(version.instructions().orElse(""));
         explanationField.setText(version.explanation().orElse(""));
@@ -337,6 +371,10 @@ public final class QuestionEditorController {
         if (readOnly) {
             return;
         }
+        if (applicabilityComboBox.getValue() == null) {
+            showStatus("geography.applicability.required", true);
+            return;
+        }
         try {
             QuestionVersionInput input = buildInput();
             Question question;
@@ -381,7 +419,8 @@ public final class QuestionEditorController {
                 optionalText(explanationField.getText()),
                 optionalText(difficultyField.getText()),
                 options,
-                questionMediaId
+                questionMediaId,
+                Objects.requireNonNull(applicabilityComboBox.getValue(), "applicability")
         );
     }
 
@@ -393,6 +432,7 @@ public final class QuestionEditorController {
     private void updateReadOnlyState(boolean readOnly) {
         this.readOnly = readOnly;
         questionTypeComboBox.setDisable(readOnly);
+        applicabilityComboBox.setDisable(readOnly);
         promptField.setEditable(!readOnly);
         instructionsField.setEditable(!readOnly);
         explanationField.setEditable(!readOnly);
@@ -461,6 +501,7 @@ public final class QuestionEditorController {
         Objects.requireNonNull(versionLabel, "versionLabel was not injected");
         Objects.requireNonNull(statusLabel, "statusLabel was not injected");
         Objects.requireNonNull(questionTypeComboBox, "questionTypeComboBox was not injected");
+        Objects.requireNonNull(applicabilityComboBox, "applicabilityComboBox was not injected");
         Objects.requireNonNull(promptField, "promptField was not injected");
         Objects.requireNonNull(instructionsField, "instructionsField was not injected");
         Objects.requireNonNull(explanationField, "explanationField was not injected");

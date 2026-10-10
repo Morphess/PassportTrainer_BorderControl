@@ -25,14 +25,25 @@ public final class LearningService {
             .thenComparing(QuizCandidate::imageId);
 
     private final PassportRepository passportRepository;
+    private final ua.passporttrainer.geography.GeographyRegistry geographyRegistry;
 
     public LearningService(PassportRepository passportRepository) {
+        this(passportRepository, ua.passporttrainer.geography.GeographyRegistry.defaultRegistry());
+    }
+
+    public LearningService(PassportRepository passportRepository,
+            ua.passporttrainer.geography.GeographyRegistry geographyRegistry) {
         this.passportRepository = Objects.requireNonNull(passportRepository, "passportRepository");
+        this.geographyRegistry = Objects.requireNonNull(geographyRegistry, "geographyRegistry");
     }
 
     public List<LearningEntityPresentation> findEligibleEntities() {
+        return findEligibleEntities(ua.passporttrainer.model.GeographicScope.world());
+    }
+
+    public List<LearningEntityPresentation> findEligibleEntities(ua.passporttrainer.model.GeographicScope scope) {
         Map<String, EntityAccumulator> entities = new LinkedHashMap<>();
-        for (QuizCandidate candidate : eligibleDocuments()) {
+        for (QuizCandidate candidate : eligibleDocuments(scope)) {
             entities.computeIfAbsent(
                     candidate.entityId(),
                     ignored -> new EntityAccumulator(candidate.entityId(), candidate.entityDisplayName())
@@ -51,13 +62,18 @@ public final class LearningService {
     }
 
     public List<LearningDocumentPresentation> findEligibleDocuments(String entityId) {
+        return findEligibleDocuments(entityId, ua.passporttrainer.model.GeographicScope.world());
+    }
+
+    public List<LearningDocumentPresentation> findEligibleDocuments(String entityId,
+            ua.passporttrainer.model.GeographicScope scope) {
         Objects.requireNonNull(entityId, "entityId");
         if (entityId.isBlank()) {
             throw new IllegalArgumentException("entityId must not be blank");
         }
 
         List<LearningDocumentPresentation> result = new ArrayList<>();
-        for (QuizCandidate candidate : eligibleDocuments()) {
+        for (QuizCandidate candidate : eligibleDocuments(scope)) {
             if (!candidate.entityId().equals(entityId)) {
                 continue;
             }
@@ -78,9 +94,24 @@ public final class LearningService {
         return List.copyOf(result);
     }
 
-    private List<QuizCandidate> eligibleDocuments() {
+    private List<QuizCandidate> eligibleDocuments(ua.passporttrainer.model.GeographicScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        List<QuizCandidate> pool = passportRepository.findQuizEligibleCandidates();
+        if (scope.continentCode().isPresent()) {
+            if (!ua.passporttrainer.model.GeographicScopePolicy.forScope(scope).registryRevision()
+                    .filter(geographyRegistry.revision()::equals).isPresent()) {
+                throw new QuestionSetProvisionException(QuestionSetProvisionException.Reason.GEOGRAPHIC_SCOPE_FAILURE,
+                        "Unsupported geography registry revision: " + geographyRegistry.revision());
+            }
+            try {
+                pool = geographyRegistry.filterEligibleCandidates(pool, scope);
+            } catch (ua.passporttrainer.geography.GeographyException cause) {
+                throw new QuestionSetProvisionException(QuestionSetProvisionException.Reason.GEOGRAPHIC_SCOPE_FAILURE,
+                        "Geographic Learning audit failed", cause);
+            }
+        }
         List<QuizCandidate> candidates = new ArrayList<>();
-        for (QuizCandidate candidate : passportRepository.findQuizEligibleCandidates()) {
+        for (QuizCandidate candidate : pool) {
             if (candidate.usable()) {
                 candidates.add(candidate);
             }

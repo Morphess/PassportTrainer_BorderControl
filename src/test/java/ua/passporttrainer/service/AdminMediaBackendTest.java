@@ -332,22 +332,14 @@ class AdminMediaBackendTest {
     }
 
     private static QuestionVersionInput questionInput(String mediaId) {
-        return new QuestionVersionInput(
-                AuthoredQuestionType.IMAGE_BASED,
-                "Choose the matching image",
-                Optional.empty(),
-                Optional.of("Historical media remains resolvable"),
-                Optional.of("basic"),
-                List.of(
-                        new QuestionOption(
-                                "image", 0, "Image", true, Optional.of(mediaId)
-                        ),
-                        new QuestionOption(
-                                "text", 1, "Text", false, Optional.empty()
-                        )
+        return new QuestionVersionInput(AuthoredQuestionType.IMAGE_BASED, "Choose the matching image", Optional.empty(), Optional.of("Historical media remains resolvable"), Optional.of("basic"), List.of(
+                new QuestionOption(
+                        "image", 0, "Image", true, Optional.of(mediaId)
                 ),
-                Optional.of(mediaId)
-        );
+                new QuestionOption(
+                        "text", 1, "Text", false, Optional.empty()
+                )
+        ), Optional.of(mediaId), ua.passporttrainer.model.QuestionApplicability.unclassified());
     }
 
     private static Path writeImage(Path path, String format, int width, int height)

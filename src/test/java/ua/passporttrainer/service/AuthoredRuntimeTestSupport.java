@@ -41,15 +41,12 @@ public final class AuthoredRuntimeTestSupport {
             ApplicationDatabaseContext context, String prompt,
             AuthoredQuestionType type, Optional<String> promptMedia, Optional<String> optionMedia
     ) {
-        var question = context.adminQuestionService().createDraftQuestion(new QuestionVersionInput(
-                type, prompt, Optional.of("Choose one answer"), Optional.of("Hidden explanation"),
-                Optional.empty(), List.of(
-                        new QuestionOption("persistent-a", 0, "Alpha", false, optionMedia),
-                        new QuestionOption("persistent-b", 1, "Beta", true, Optional.empty()),
-                        new QuestionOption("persistent-c", 2, "Gamma", false, Optional.empty()),
-                        new QuestionOption("persistent-d", 3, "Delta", false, optionMedia)
-                ), promptMedia
-        ));
+        var question = context.adminQuestionService().createDraftQuestion(new QuestionVersionInput(type, prompt, Optional.of("Choose one answer"), Optional.of("Hidden explanation"), Optional.empty(), List.of(
+                new QuestionOption("persistent-a", 0, "Alpha", false, optionMedia),
+                new QuestionOption("persistent-b", 1, "Beta", true, Optional.empty()),
+                new QuestionOption("persistent-c", 2, "Gamma", false, Optional.empty()),
+                new QuestionOption("persistent-d", 3, "Delta", false, optionMedia)
+        ), promptMedia, ua.passporttrainer.model.QuestionApplicability.unclassified()));
         context.adminQuestionService().activateQuestion(question.questionId());
         return context.adminQuestionService().listQuestionVersions(question.questionId()).getLast();
     }

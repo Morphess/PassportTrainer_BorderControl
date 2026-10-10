@@ -197,24 +197,7 @@ class AuthoredRuntimeFoundationTest {
         // Persistence fixture only: existing Admin publication intentionally has no catalogue-selection UI.
         var draft = context.adminAssessmentService().previewDraftDefinition(id);
         var aggregate = draft.assessment();
-        var version = new AssessmentVersion(
-                "catalogue-publication",
-                id,
-                1,
-                aggregate.title(),
-                aggregate.description(),
-                List.of(question.versionId()),
-                1,
-                AssessmentOrderingPolicy.FIXED,
-                false,
-                Optional.empty(),
-                OptionalInt.empty(),
-                draft.draft().createdBy(),
-                draft.draft().createdAt(),
-                draft.draft().updatedBy(),
-                draft.draft().updatedAt(),
-                Optional.empty()
-        );
+        var version = new AssessmentVersion("catalogue-publication", id, 1, aggregate.title(), aggregate.description(), List.of(question.versionId()), 1, AssessmentOrderingPolicy.FIXED, false, Optional.empty(), OptionalInt.empty(), draft.draft().createdBy(), draft.draft().createdAt(), draft.draft().updatedBy(), draft.draft().updatedAt(), Optional.empty(), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
         context.assessmentRepository().publish(draft, new AssessmentDefinition(id, AssessmentState.PUBLISHED,
                 aggregate.title(), aggregate.description(), aggregate.createdBy(), aggregate.createdAt(), aggregate.updatedAt()), version);
         var set = provider(context).provide(request(version, 1));
@@ -295,9 +278,8 @@ class AuthoredRuntimeFoundationTest {
         for (QuizMode mode : List.of(QuizMode.TRAINING, QuizMode.EXAMINATION)) {
             var configuration = new QuizSessionConfiguration(mode, 10, 4, QuizQuestionType.generatedTypes(),
                     Set.of(), Set.of(), Set.of());
-            var legacy = new QuizGenerationRequest(700, 0, mode, 10, 4, configuration.allowedQuestionTypes(),
-                    Set.of(), Set.of(), Set.of(), 101);
-            var generic = new QuestionSetRequest(700, 0, mode, 101, new GeneratedExecutionDefinition(configuration));
+            var legacy = new QuizGenerationRequest(700, 0, mode, 10, 4, configuration.allowedQuestionTypes(), Set.of(), Set.of(), Set.of(), 101, ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
+            var generic = new QuestionSetRequest(700, 0, mode, 101, new GeneratedExecutionDefinition(configuration, ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1));
             var set = routing.provide(generic);
             assertEquals(generation.generate(legacy).questions(), set.questions());
             assertEquals(set, routing.provide(generic));
@@ -307,8 +289,7 @@ class AuthoredRuntimeFoundationTest {
         }
         assertEquals(AssessmentSource.AUTHORED, routing.provide(request(version, 1)).executionDescriptor().source());
         assertFailure(UNSUPPORTED_SOURCE, () -> new GeneratedQuestionSetProvider(generation).provide(request(version, 1)));
-        var authoredStrategy = new QuizGenerationRequest(701, 0, QuizMode.TRAINING, 1, 2,
-                Set.of(QuizQuestionType.AUTHORED_MULTIPLE_CHOICE), Set.of(), Set.of(), Set.of(), 1);
+        var authoredStrategy = new QuizGenerationRequest(701, 0, QuizMode.TRAINING, 1, 2, Set.of(QuizQuestionType.AUTHORED_MULTIPLE_CHOICE), Set.of(), Set.of(), Set.of(), 1, ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
         assertEquals(ua.passporttrainer.model.QuizGenerationFailureReason.INVALID_REQUEST,
                 assertThrows(QuizGenerationException.class, () -> generation.generate(authoredStrategy)).reason());
     }

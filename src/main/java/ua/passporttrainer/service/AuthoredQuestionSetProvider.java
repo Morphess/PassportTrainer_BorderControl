@@ -79,6 +79,13 @@ public final class AuthoredQuestionSetProvider implements QuestionSetProvider {
     QuestionSet provideComponent(QuestionSetRequest request, AssessmentVersion version, boolean orderQuestions) {
         try {
             List<QuestionVersion> ordered = assessments.loadQuestionVersions(version);
+            for (QuestionVersion question : ordered) {
+                if (!question.applicability().compatibleWith(version.geographicScope())) {
+                    throw new QuestionSetProvisionException(
+                            QuestionSetProvisionException.Reason.GEOGRAPHIC_SCOPE_FAILURE,
+                            "Published question is incompatible with publication scope: " + question.versionId());
+                }
+            }
             if (orderQuestions && version.orderingPolicy() == AssessmentOrderingPolicy.SEEDED_RANDOM) {
                 ordered = new ArrayList<>(ordered);
                 AuthoredOrdering.shuffle(ordered, AuthoredOrdering.seed(

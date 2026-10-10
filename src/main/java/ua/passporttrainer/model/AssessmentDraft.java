@@ -22,7 +22,9 @@ public record AssessmentDraft(
         Instant createdAt,
         long updatedBy,
         Instant updatedAt,
-        Optional<GeneratedComponentDefinition> generatedComponent
+        Optional<GeneratedComponentDefinition> generatedComponent,
+        GeographicScope geographicScope,
+        GeographicScopePolicy scopePolicy
 ) {
     public AssessmentDraft {
         assessmentId = requireText(assessmentId, "assessmentId");
@@ -34,6 +36,9 @@ public record AssessmentDraft(
         duration = validateDuration(duration);
         passThresholdPercent = validatePassThreshold(passThresholdPercent);
         generatedComponent = Objects.requireNonNull(generatedComponent, "generatedComponent");
+        geographicScope = Objects.requireNonNull(geographicScope, "geographicScope");
+        scopePolicy = Objects.requireNonNull(scopePolicy, "scopePolicy");
+        scopePolicy.validate(geographicScope);
         if (generatedComponent.isPresent()
                 && (long) questionVersionIds.size() + generatedComponent.orElseThrow().questionCount() > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("Total question count exceeds the supported range");

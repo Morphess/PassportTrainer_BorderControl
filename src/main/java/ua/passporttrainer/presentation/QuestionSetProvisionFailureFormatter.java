@@ -27,6 +27,7 @@ public final class QuestionSetProvisionFailureFormatter {
             case MISSING_QUESTION_VERSION, INVALID_SNAPSHOT -> "examination.authored.error.content";
             case REPOSITORY_FAILURE -> "examination.authored.error.load";
             case GENERATED_COMPONENT_FAILED -> "examination.hybrid.error.generation";
+            case GEOGRAPHIC_SCOPE_FAILURE -> "geography.runtime.failure";
             case UNSUPPORTED_SOURCE -> "examination.failure.unexpected";
         };
         return resources.getString(key);

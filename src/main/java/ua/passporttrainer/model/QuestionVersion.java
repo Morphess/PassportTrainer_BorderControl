@@ -20,7 +20,8 @@ public record QuestionVersion(
         Optional<String> mediaId,
         List<QuestionOption> options,
         long createdBy,
-        Instant createdAt
+        Instant createdAt,
+        QuestionApplicability applicability
 ) {
     public QuestionVersion {
         versionId = requireText(versionId, "versionId");
@@ -40,6 +41,7 @@ public record QuestionVersion(
             throw new IllegalArgumentException("createdBy must be positive");
         }
         createdAt = Objects.requireNonNull(createdAt, "createdAt");
+        applicability = Objects.requireNonNull(applicability, "applicability");
     }
 
     private static void validateOptions(List<QuestionOption> options) {

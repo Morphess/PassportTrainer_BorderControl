@@ -14,11 +14,16 @@ public record QuizGenerationRequest(
         Set<String> continentIds,
         Set<String> entityIds,
         Set<DocumentType> documentTypes,
-        long randomSeed
+        long randomSeed,
+        GeographicScope geographicScope,
+        GeographicScopePolicy scopePolicy
 ) {
 
     public QuizGenerationRequest {
         mode = Objects.requireNonNull(mode, "mode");
+        geographicScope = Objects.requireNonNull(geographicScope, "geographicScope");
+        scopePolicy = Objects.requireNonNull(scopePolicy, "scopePolicy");
+        scopePolicy.validate(geographicScope);
         allowedQuestionTypes = Set.copyOf(Objects.requireNonNull(
                 allowedQuestionTypes, "allowedQuestionTypes"
         ));

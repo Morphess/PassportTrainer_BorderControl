@@ -31,7 +31,8 @@ public final class GeneratedQuestionSetProvider implements QuestionSetProvider {
                 request.sessionId(), request.userId(), request.mode(),
                 configuration.questionCount(), configuration.optionCount(),
                 configuration.allowedQuestionTypes(), configuration.continentIds(),
-                configuration.entityIds(), configuration.documentTypes(), request.randomSeed()
+                configuration.entityIds(), configuration.documentTypes(), request.randomSeed(),
+                generated.geographicScope(), generated.scopePolicy()
         ));
     }
 }

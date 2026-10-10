@@ -21,6 +21,8 @@ import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AssessmentVersion;
 import ua.passporttrainer.model.GeneratedComponentDefinition;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.model.GeographicScopePolicy;
 import ua.passporttrainer.model.MediaMetadata;
 import ua.passporttrainer.model.MediaReferenceType;
 import ua.passporttrainer.model.Question;
@@ -36,6 +38,7 @@ import ua.passporttrainer.security.AuthenticatedUser;
 import static ua.passporttrainer.service.AssessmentPublicationException.Reason.ARCHIVED_MEDIA;
 import static ua.passporttrainer.service.AssessmentPublicationException.Reason.DUPLICATE_QUESTION_VERSION;
 import static ua.passporttrainer.service.AssessmentPublicationException.Reason.EMPTY_ASSESSMENT;
+import static ua.passporttrainer.service.AssessmentPublicationException.Reason.INCOMPATIBLE_QUESTION_GEOGRAPHY;
 import static ua.passporttrainer.service.AssessmentPublicationException.Reason.MISSING_MEDIA;
 import static ua.passporttrainer.service.AssessmentPublicationException.Reason.MISSING_QUESTION;
 import static ua.passporttrainer.service.AssessmentPublicationException.Reason.MISSING_QUESTION_VERSION;
@@ -118,7 +121,9 @@ public final class AdminAssessmentService {
                 now,
                 administrator.id(),
                 now,
-                Optional.empty()
+                Optional.empty(),
+                GeographicScope.world(),
+                GeographicScopePolicy.LEGACY_WORLD_V1
         );
         return assessmentRepository.createDraft(
                 new AssessmentDraftDefinition(assessment, draft)
@@ -165,6 +170,7 @@ public final class AdminAssessmentService {
         AssessmentDraftDefinition current = requireDraft(assessmentId);
         QuestionVersion version = requireQuestionVersion(questionVersionId);
         requireActiveSourceQuestion(version);
+        requireCompatibleGeography(version, current.draft().geographicScope());
         if (current.draft().questionVersionIds().contains(version.versionId())) {
             throw new IllegalArgumentException(
                     "Question version is already selected: " + version.versionId()
@@ -289,6 +295,25 @@ public final class AdminAssessmentService {
         return assessmentRepository.findDraftByAssessmentId(assessmentId);
     }
 
+    public AssessmentDraftDefinition configureGeographicScope(
+            String assessmentId, GeographicScope scope
+    ) {
+        AuthenticatedUser administrator = authorizationService.requireAdmin();
+        Objects.requireNonNull(scope, "scope");
+        AssessmentDraftDefinition current = requireDraft(assessmentId);
+        Instant now = timestampNotBefore(current.assessment().updatedAt(), current.draft().updatedAt());
+        AssessmentDraft previous = current.draft();
+        AssessmentDraft updated = new AssessmentDraft(
+                previous.assessmentId(), previous.versionNumber(), previous.questionVersionIds(),
+                previous.orderingPolicy(), previous.randomizeOptions(), previous.duration(),
+                previous.passThresholdPercent(), previous.createdBy(), previous.createdAt(),
+                administrator.id(), now, previous.generatedComponent(),
+                scope, GeographicScopePolicy.forScope(scope)
+        );
+        return assessmentRepository.updateDraft(current,
+                new AssessmentDraftDefinition(withUpdatedAt(current.assessment(), now), updated));
+    }
+
     public AssessmentDraftDefinition configureGeneratedComponent(
             String assessmentId, Optional<GeneratedComponentDefinition> generatedComponent
     ) {
@@ -301,7 +326,8 @@ public final class AdminAssessmentService {
                 previous.assessmentId(), previous.versionNumber(), previous.questionVersionIds(),
                 previous.orderingPolicy(), previous.randomizeOptions(), previous.duration(),
                 previous.passThresholdPercent(), previous.createdBy(), previous.createdAt(),
-                administrator.id(), now, generatedComponent
+                administrator.id(), now, generatedComponent,
+                previous.geographicScope(), previous.scopePolicy()
         );
         return assessmentRepository.updateDraft(current,
                 new AssessmentDraftDefinition(withUpdatedAt(current.assessment(), now), updated));
@@ -332,7 +358,9 @@ public final class AdminAssessmentService {
                 draftDefinition.draft().createdAt(),
                 administrator.id(),
                 publishedAt,
-                draftDefinition.draft().generatedComponent()
+                draftDefinition.draft().generatedComponent(),
+                draftDefinition.draft().geographicScope(),
+                draftDefinition.draft().scopePolicy()
         );
         AssessmentDefinition publishedAssessment = new AssessmentDefinition(
                 draftDefinition.assessment().assessmentId(),
@@ -386,7 +414,9 @@ public final class AdminAssessmentService {
                 now,
                 administrator.id(),
                 now,
-                latest.generatedComponent()
+                latest.generatedComponent(),
+                latest.geographicScope(),
+                latest.scopePolicy()
         );
         return assessmentRepository.createNextDraft(
                 published,
@@ -441,6 +471,12 @@ public final class AdminAssessmentService {
     /** Returns the latest immutable version of each ACTIVE authored question. */
     public List<QuestionVersion> listSelectableQuestionVersions() {
         authorizationService.requireAdmin();
+        return listSelectableQuestionVersions(GeographicScope.world());
+    }
+
+    public List<QuestionVersion> listSelectableQuestionVersions(GeographicScope scope) {
+        authorizationService.requireAdmin();
+        Objects.requireNonNull(scope, "scope");
         List<QuestionVersion> selectable = new ArrayList<>();
         for (Question question : questionRepository.findAll()) {
             if (question.lifecycleState() != QuestionLifecycleState.ACTIVE) {
@@ -449,7 +485,7 @@ public final class AdminAssessmentService {
             List<QuestionVersion> versions = questionVersionRepository.findByQuestionId(
                     question.questionId()
             );
-            if (!versions.isEmpty()) {
+            if (!versions.isEmpty() && versions.getLast().applicability().compatibleWith(scope)) {
                 selectable.add(versions.getLast());
             }
         }
@@ -480,7 +516,9 @@ public final class AdminAssessmentService {
                 previous.createdAt(),
                 updatedBy,
                 updatedAt,
-                previous.generatedComponent()
+                previous.generatedComponent(),
+                previous.geographicScope(),
+                previous.scopePolicy()
         );
         return assessmentRepository.updateDraft(
                 current,
@@ -519,12 +557,23 @@ public final class AdminAssessmentService {
                         "Source question is not ACTIVE: " + question.questionId()
                 );
             }
+            requireCompatibleGeography(version, draft.geographicScope());
             validateMedia(version.mediaId(), version.versionId());
             for (QuestionOption option : version.options()) {
                 validateMedia(option.mediaId(), version.versionId() + "/" + option.optionId());
             }
         }
-        draft.generatedComponent().ifPresent(generatedPreflight::validate);
+        draft.generatedComponent().ifPresent(component ->
+                generatedPreflight.validate(component, draft.geographicScope(), draft.scopePolicy()));
+    }
+
+    private static void requireCompatibleGeography(QuestionVersion version, GeographicScope scope) {
+        if (!version.applicability().compatibleWith(scope)) {
+            throw new AssessmentPublicationException(
+                    INCOMPATIBLE_QUESTION_GEOGRAPHY,
+                    "Question version is incompatible with assessment geography: " + version.versionId()
+            );
+        }
     }
 
     private void validateMedia(Optional<String> mediaId, String owner) {

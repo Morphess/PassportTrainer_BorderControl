@@ -17,7 +17,7 @@ class QuestionSetTest {
         List<QuizQuestion> source = new ArrayList<>(List.of(question(1), question(2)));
         AssessmentProvenance provenance = new AssessmentProvenance("test:alpha", "version:1");
 
-        QuestionSetExecutionDescriptor descriptor = new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, Optional.of(provenance), AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:a", 2L, "qv:b"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)));
+        QuestionSetExecutionDescriptor descriptor = new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, Optional.of(provenance), AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:a", 2L, "qv:b"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
         QuestionSet questionSet = new QuestionSet(source, descriptor);
         source.clear();
 
@@ -49,12 +49,12 @@ class QuestionSetTest {
     @Test
     void rejectsContradictorySourceProvenanceAndIncompleteOrForeignOrigins() {
         var provenance = Optional.of(new AssessmentProvenance("assessment:a", "publication:a"));
-        assertThrows(IllegalArgumentException.class, () -> new QuestionSetExecutionDescriptor(AssessmentSource.GENERATED, provenance, AssessmentExecutionPolicies.generated(), java.util.Map.of(), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1))));
-        assertThrows(IllegalArgumentException.class, () -> new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, Optional.empty(), AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:a"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1))));
-        var incomplete = new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, provenance, AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:a"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)));
+        assertThrows(IllegalArgumentException.class, () -> new QuestionSetExecutionDescriptor(AssessmentSource.GENERATED, provenance, AssessmentExecutionPolicies.generated(), java.util.Map.of(), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1));
+        assertThrows(IllegalArgumentException.class, () -> new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, Optional.empty(), AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:a"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1));
+        var incomplete = new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, provenance, AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:a"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
         assertThrows(IllegalArgumentException.class,
                 () -> new QuestionSet(List.of(question(1), question(2)), incomplete));
-        var foreign = new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, provenance, AssessmentExecutionPolicies.generated(), java.util.Map.of(3L, "qv:a"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)));
+        var foreign = new QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, provenance, AssessmentExecutionPolicies.generated(), java.util.Map.of(3L, "qv:a"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
         assertThrows(IllegalArgumentException.class,
                 () -> new QuestionSet(List.of(question(1)), foreign));
     }

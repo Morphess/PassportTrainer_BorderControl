@@ -333,20 +333,7 @@ class QuestionBankWorkflowTest {
                 NOW,
                 NOW
         );
-        QuestionVersion version = new QuestionVersion(
-                "version:option-media-rollback",
-                question.questionId(),
-                1,
-                AuthoredQuestionType.IMAGE_BASED,
-                "Prompt",
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                optionsWithMedia("media:missing"),
-                administratorId,
-                NOW
-        );
+        QuestionVersion version = new QuestionVersion("version:option-media-rollback", question.questionId(), 1, AuthoredQuestionType.IMAGE_BASED, "Prompt", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), optionsWithMedia("media:missing"), administratorId, NOW, ua.passporttrainer.model.QuestionApplicability.unclassified());
 
         assertThrows(
                 RepositoryAccessException.class,
@@ -375,20 +362,7 @@ class QuestionBankWorkflowTest {
                 NOW,
                 NOW
         );
-        QuestionVersion version = new QuestionVersion(
-                "version:rollback",
-                question.questionId(),
-                1,
-                AuthoredQuestionType.THEORETICAL,
-                "Prompt",
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                validOptions(),
-                administratorId,
-                NOW
-        );
+        QuestionVersion version = new QuestionVersion("version:rollback", question.questionId(), 1, AuthoredQuestionType.THEORETICAL, "Prompt", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), validOptions(), administratorId, NOW, ua.passporttrainer.model.QuestionApplicability.unclassified());
 
         assertThrows(
                 RepositoryAccessException.class,
@@ -451,15 +425,7 @@ class QuestionBankWorkflowTest {
             List<QuestionOption> options,
             Optional<String> mediaId
     ) {
-        return new QuestionVersionInput(
-                AuthoredQuestionType.THEORETICAL,
-                prompt,
-                Optional.of("Choose one answer"),
-                Optional.of("Explanation"),
-                Optional.of("basic"),
-                options,
-                mediaId
-        );
+        return new QuestionVersionInput(AuthoredQuestionType.THEORETICAL, prompt, Optional.of("Choose one answer"), Optional.of("Explanation"), Optional.of("basic"), options, mediaId, ua.passporttrainer.model.QuestionApplicability.unclassified());
     }
 
     private static List<QuestionOption> validOptions() {

@@ -5,33 +5,18 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ua.passporttrainer.model.AssessmentSource;
-import ua.passporttrainer.model.AuthoredQuestionType;
 import ua.passporttrainer.model.NewUser;
-import ua.passporttrainer.model.QuestionOption;
 import ua.passporttrainer.model.UserRole;
 import ua.passporttrainer.repository.sqlite.SQLiteAssessmentRepository;
-import ua.passporttrainer.repository.sqlite.SQLiteMediaRepository;
-import ua.passporttrainer.repository.sqlite.SQLiteQuestionBankRepository;
-import ua.passporttrainer.repository.sqlite.SQLiteQuestionRepository;
 import ua.passporttrainer.repository.sqlite.SQLiteQuestionVersionRepository;
 import ua.passporttrainer.repository.sqlite.SQLiteUserRepository;
-import ua.passporttrainer.security.AuthenticatedUser;
-import ua.passporttrainer.security.CurrentUserSession;
-import ua.passporttrainer.service.AdminQuestionService;
-import ua.passporttrainer.service.AuthorizationService;
-import ua.passporttrainer.service.QuestionValidationService;
-import ua.passporttrainer.service.QuestionVersionInput;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -47,8 +32,10 @@ class ApplicationDatabaseV8MigrationTest {
         new ApplicationDatabaseMigrationRunner().migrate(provider);
         seedAuthoredPublication(provider);
         try (var connection = provider.getConnection(); var sql = connection.createStatement()) {
-            assertEquals(8, scalar(sql, "SELECT MAX(version) FROM application_schema_migrations"));
-            sql.executeUpdate("INSERT INTO assessment_versions SELECT 'hybrid', assessment_id, 2, title, description, "
+            sql.executeUpdate("INSERT INTO assessment_versions(version_id,assessment_id,version_number,title,description,"
+                    + "question_count,ordering_policy,randomize_options,duration_seconds,pass_threshold_percent,"
+                    + "created_by,created_at,published_by,published_at,generated_question_count,generation_policy_id) "
+                    + "SELECT 'hybrid', assessment_id, 2, title, description, "
                     + "question_count, ordering_policy, randomize_options, duration_seconds, pass_threshold_percent, "
                     + "created_by, created_at, published_by, published_at, 3, 'GLOBAL_V1' "
                     + "FROM assessment_versions WHERE version_id='original'");
@@ -64,7 +51,10 @@ class ApplicationDatabaseV8MigrationTest {
             assertThrows(SQLException.class, () -> sql.executeUpdate(
                     "DELETE FROM assessment_versions WHERE version_id='hybrid'"));
             assertEquals(3, scalar(sql, "SELECT generated_question_count FROM assessment_versions WHERE version_id='hybrid'"));
-            sql.executeUpdate("INSERT INTO assessment_drafts SELECT assessment_id, 3, ordering_policy, randomize_options, "
+            sql.executeUpdate("INSERT INTO assessment_drafts(assessment_id,version_number,ordering_policy,randomize_options,"
+                    + "duration_seconds,pass_threshold_percent,created_by,created_at,updated_by,updated_at,"
+                    + "generated_question_count,generation_policy_id) "
+                    + "SELECT assessment_id, 3, ordering_policy, randomize_options, "
                     + "duration_seconds, pass_threshold_percent, created_by, created_at, published_by, published_at, NULL, NULL "
                     + "FROM assessment_versions WHERE version_id='original'");
             for (String invalid : List.of(
@@ -99,7 +89,6 @@ class ApplicationDatabaseV8MigrationTest {
         assertEquals("Historical prompt", new SQLiteQuestionVersionRepository(provider)
                 .findById(version.questionVersionIds().getFirst()).orElseThrow().prompt());
         try (var connection = provider.getConnection(); var sql = connection.createStatement()) {
-            assertEquals(8, scalar(sql, "SELECT MAX(version) FROM application_schema_migrations"));
             assertEquals(1, scalar(sql, "SELECT COUNT(*) FROM assessment_versions WHERE generated_question_count IS NULL AND generation_policy_id IS NULL"));
             assertThrows(SQLException.class, () -> sql.executeUpdate("DELETE FROM question_versions"));
         }
@@ -160,19 +149,20 @@ class ApplicationDatabaseV8MigrationTest {
     private static void seedAuthoredPublication(SQLiteConnectionProvider provider) throws Exception {
         var users = new SQLiteUserRepository(provider);
         var administrator = users.create(new NewUser("migration-admin", "Administrator", "fixture-hash", UserRole.ADMIN, NOW));
-        var session = new CurrentUserSession();
-        session.login(AuthenticatedUser.from(administrator));
-        var questions = new AdminQuestionService(new AuthorizationService(session, users),
-                new SQLiteQuestionRepository(provider), new SQLiteQuestionVersionRepository(provider),
-                new SQLiteQuestionBankRepository(provider), new SQLiteMediaRepository(provider),
-                new QuestionValidationService(), Clock.fixed(NOW, ZoneOffset.UTC), () -> UUID.randomUUID().toString());
-        var question = questions.createDraftQuestion(new QuestionVersionInput(AuthoredQuestionType.THEORETICAL,
-                "Historical prompt", Optional.empty(), Optional.empty(), Optional.empty(),
-                List.of(new QuestionOption("a", 0, "Alpha", true, Optional.empty()),
-                        new QuestionOption("b", 1, "Beta", false, Optional.empty())), Optional.empty()));
-        questions.activateQuestion(question.questionId());
-        var version = questions.listQuestionVersions(question.questionId()).getFirst();
         try (var connection = provider.getConnection()) {
+            try (var row = connection.prepareStatement("INSERT INTO questions(question_id,lifecycle_state,created_by,created_at,updated_at) "
+                    + "VALUES('historical-question','ACTIVE',?,?,?)")) {
+                row.setLong(1, administrator.id()); row.setString(2, NOW.toString());
+                row.setString(3, NOW.toString()); row.executeUpdate();
+            }
+            try (var row = connection.prepareStatement("INSERT INTO question_versions(version_id,question_id,version_number,question_type,prompt,created_by,created_at) "
+                    + "VALUES('historical-version','historical-question',1,'THEORETICAL','Historical prompt',?,?)")) {
+                row.setLong(1, administrator.id()); row.setString(2, NOW.toString()); row.executeUpdate();
+            }
+            try (var row = connection.createStatement()) {
+                row.executeUpdate("INSERT INTO question_options(option_id,version_id,display_order,option_text,correct) "
+                        + "VALUES('a','historical-version',0,'Alpha',1),('b','historical-version',1,'Beta',0)");
+            }
             try (var row = connection.prepareStatement("INSERT INTO assessments VALUES('assessment','PUBLISHED','Original publication',NULL,?,?,?)")) {
                 row.setLong(1, administrator.id()); row.setString(2, NOW.toString()); row.setString(3, NOW.toString()); row.executeUpdate();
             }
@@ -182,7 +172,7 @@ class ApplicationDatabaseV8MigrationTest {
                 row.setLong(3, administrator.id()); row.setString(4, NOW.toString()); row.executeUpdate();
             }
             try (var row = connection.prepareStatement("INSERT INTO assessment_version_questions VALUES('original',0,?)")) {
-                row.setString(1, version.versionId()); row.executeUpdate();
+                row.setString(1, "historical-version"); row.executeUpdate();
             }
         }
     }

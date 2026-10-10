@@ -53,7 +53,7 @@ class ExamResultServiceTest {
                 "assessment:future", "version:1"
         );
 
-        ExamResult result = resultService.saveExamResult(10, ua.passporttrainer.model.QuizSessionCompletion.answered(examination), new ua.passporttrainer.model.QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, Optional.of(provenance), ua.passporttrainer.model.AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:1"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1))));
+        ExamResult result = resultService.saveExamResult(10, ua.passporttrainer.model.QuizSessionCompletion.answered(examination), new ua.passporttrainer.model.QuestionSetExecutionDescriptor(AssessmentSource.AUTHORED, Optional.of(provenance), ua.passporttrainer.model.AssessmentExecutionPolicies.generated(), java.util.Map.of(1L, "qv:1"), java.util.Optional.of(new ua.passporttrainer.model.PublishedAssessmentDetails("Authored assessment", 1)), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1));
 
         assertAll(
                 () -> assertEquals(1, result.correctAnswers()),

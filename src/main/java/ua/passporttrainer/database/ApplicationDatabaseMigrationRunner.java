@@ -19,7 +19,7 @@ import java.util.TreeMap;
 /** Applies the writable application database's ordered, checksummed migrations. */
 public final class ApplicationDatabaseMigrationRunner {
 
-    public static final int CURRENT_VERSION = 8;
+    public static final int CURRENT_VERSION = 9;
 
     private static final String MIGRATION_TABLE = "application_schema_migrations";
     private static final List<Migration> MIGRATIONS = List.of(
@@ -62,6 +62,11 @@ public final class ApplicationDatabaseMigrationRunner {
                     8,
                     "add_generated_assessment_components",
                     "/db/application-migration/V008__add_generated_assessment_components.sql"
+            ),
+            new Migration(
+                    9,
+                    "add_geographic_scope_and_question_applicability",
+                    "/db/application-migration/V009__add_geographic_scope_and_question_applicability.sql"
             )
     );
 

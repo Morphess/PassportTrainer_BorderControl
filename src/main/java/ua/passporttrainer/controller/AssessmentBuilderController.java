@@ -25,6 +25,8 @@ import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AssessmentVersion;
 import ua.passporttrainer.model.GeneratedComponentDefinition;
+import ua.passporttrainer.model.ContinentCode;
+import ua.passporttrainer.model.GeographicScope;
 import ua.passporttrainer.model.QuestionVersion;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.presentation.AssessmentQuestionPresentation;
@@ -46,6 +48,8 @@ public final class AssessmentBuilderController {
     private Runnable changedCallback = () -> {
     };
     private boolean readOnly;
+    private boolean loading;
+    private final List<QuestionVersion> selectedVersions = new ArrayList<>();
 
     @FXML
     private Label builderTitleLabel;
@@ -57,6 +61,10 @@ public final class AssessmentBuilderController {
     private Label statusLabel;
     @FXML
     private Label previewLabel;
+    @FXML
+    private ComboBox<GeographicScope> geographicScopeComboBox;
+    @FXML
+    private Label geographicCompatibilityLabel;
     @FXML
     private TextField titleField;
     @FXML
@@ -115,6 +123,7 @@ public final class AssessmentBuilderController {
     private void initialize() {
         requireInjectedFields();
         configureOrderingPolicies();
+        configureGeographicScopes();
         lifecycleValueLabel.setText(resources.getString("assessmentBuilder.lifecycle.DRAFT"));
         versionValueLabel.setText(resources.getString("assessmentBuilder.version.unsaved"));
         hideStatus();
@@ -190,10 +199,12 @@ public final class AssessmentBuilderController {
     public void viewArchivedDraft(String assessmentId, Runnable changedCallback) {
         this.changedCallback = Objects.requireNonNull(changedCallback, "changedCallback");
         this.assessmentId = requireText(assessmentId, "assessmentId");
+        loading = true;
         try {
             AssessmentDraftDefinition definition = assessmentService.previewDraftDefinition(
                     assessmentId
             );
+            geographicScopeComboBox.getSelectionModel().select(definition.draft().geographicScope());
             if (definition.assessment().state() != AssessmentState.ARCHIVED) {
                 throw new IllegalStateException("Retained definition is not archived");
             }
@@ -235,9 +246,78 @@ public final class AssessmentBuilderController {
         } catch (RuntimeException exception) {
             updateReadOnlyState(true);
             showStatus("assessmentBuilder.error.load", true);
+        } finally {
+            loading = false;
         }
     }
 
+
+    private void configureGeographicScopes() {
+        geographicScopeComboBox.getItems().add(GeographicScope.world());
+        for (ContinentCode code : ContinentCode.values()) {
+            geographicScopeComboBox.getItems().add(GeographicScope.continent(code));
+        }
+        geographicScopeComboBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(GeographicScope value) {
+                return value == null ? "" : resources.getString(value.continentCode()
+                        .map(code -> "geography.continent." + code.name())
+                        .orElse("geography.scope.WORLD"));
+            }
+
+            @Override
+            public GeographicScope fromString(String value) {
+                throw new UnsupportedOperationException("Geographic scope is not editable text");
+            }
+        });
+        geographicScopeComboBox.getSelectionModel().select(GeographicScope.world());
+        geographicScopeComboBox.valueProperty().addListener((observable, previous, current) -> {
+            if (loading || readOnly || current == null) {
+                return;
+            }
+            try {
+                if (assessmentId != null) {
+                    assessmentService.configureGeographicScope(assessmentId, current);
+                    changedCallback.run();
+                }
+                updateGeographicCompatibility();
+                refreshAvailableQuestions();
+            } catch (AuthorizationException exception) {
+                restoreGeographicScope(previous);
+                updateReadOnlyState(true);
+                showStatus("assessmentBuilder.error.accessDenied", true);
+            } catch (IllegalArgumentException | IllegalStateException exception) {
+                restoreGeographicScope(previous);
+                showStatus("assessmentBuilder.validation.invalid", true);
+            } catch (RuntimeException exception) {
+                restoreGeographicScope(previous);
+                showStatus("assessmentBuilder.save.failure", true);
+            }
+        });
+        updateGeographicCompatibility();
+    }
+
+    private void restoreGeographicScope(GeographicScope scope) {
+        loading = true;
+        try {
+            geographicScopeComboBox.getSelectionModel().select(scope);
+            updateGeographicCompatibility();
+        } finally {
+            loading = false;
+        }
+    }
+
+    private void updateGeographicCompatibility() {
+        GeographicScope scope = geographicScopeComboBox.getValue();
+        List<String> incompatible = selectedVersions.stream()
+                .filter(version -> !version.applicability().compatibleWith(scope))
+                .map(QuestionVersion::prompt)
+                .toList();
+        geographicCompatibilityLabel.setText(incompatible.isEmpty()
+                ? resources.getString("geography.compatibility.all")
+                : MessageFormat.format(resources.getString("geography.compatibility.incompatible"),
+                        String.join(", ", incompatible)));
+    }
 
     private void configureOrderingPolicies() {
         orderingPolicyComboBox.setItems(FXCollections.observableArrayList(
@@ -283,6 +363,10 @@ public final class AssessmentBuilderController {
                         assessmentId, titleField.getText().trim(), description
                 );
             }
+            assessmentService.configureGeographicScope(
+                    assessmentId,
+                    Objects.requireNonNull(geographicScopeComboBox.getValue(), "geographicScope")
+            );
             assessmentService.configurePolicies(
                     assessmentId,
                     Objects.requireNonNull(
@@ -450,10 +534,12 @@ public final class AssessmentBuilderController {
     }
 
     private void loadDraft() {
+        loading = true;
         try {
             AssessmentDraftDefinition definition = assessmentService.previewDraftDefinition(
                     assessmentId
             );
+            geographicScopeComboBox.getSelectionModel().select(definition.draft().geographicScope());
             builderTitleLabel.setText(resources.getString("assessmentBuilder.editor.editTitle"));
             lifecycleValueLabel.setText(resources.getString("assessmentBuilder.lifecycle.DRAFT"));
             versionValueLabel.setText(MessageFormat.format(
@@ -487,6 +573,8 @@ public final class AssessmentBuilderController {
         } catch (RuntimeException exception) {
             updateReadOnlyState(true);
             showStatus("assessmentBuilder.error.load", true);
+        } finally {
+            loading = false;
         }
     }
 
@@ -494,34 +582,40 @@ public final class AssessmentBuilderController {
             AssessmentDefinition assessment,
             AssessmentVersion version
     ) {
-        builderTitleLabel.setText(resources.getString("assessmentBuilder.editor.viewTitle"));
-        lifecycleValueLabel.setText(resources.getString(
-                "assessmentBuilder.lifecycle." + assessment.state().name()
-        ));
-        versionValueLabel.setText(MessageFormat.format(
-                resources.getString("assessmentBuilder.editor.publishedVersion"),
-                version.versionNumber()
-        ));
-        titleField.setText(version.title());
-        descriptionField.setText(version.description().orElse(""));
-        orderingPolicyComboBox.getSelectionModel().select(version.orderingPolicy());
-        randomizeOptionsCheckBox.setSelected(version.randomizeOptions());
-        durationField.setText(version.duration()
-                .map(duration -> Long.toString(duration.toMinutes()))
-                .orElse(""));
-        passThresholdField.setText(
-                version.passThresholdPercent().isPresent()
-                        ? Integer.toString(version.passThresholdPercent().getAsInt())
-                        : ""
-        );
-        showGeneratedComponent(version.generatedComponent());
-        showSelectedQuestions(version.questionVersionIds());
-        availableQuestionsList.getItems().clear();
-        updateReadOnlyState(true);
-        newDraftButton.setVisible(assessment.state() == AssessmentState.PUBLISHED);
-        newDraftButton.setManaged(assessment.state() == AssessmentState.PUBLISHED);
-        newDraftButton.setDisable(assessment.state() != AssessmentState.PUBLISHED);
-        updatePreview();
+        loading = true;
+        try {
+            geographicScopeComboBox.getSelectionModel().select(version.geographicScope());
+            builderTitleLabel.setText(resources.getString("assessmentBuilder.editor.viewTitle"));
+            lifecycleValueLabel.setText(resources.getString(
+                    "assessmentBuilder.lifecycle." + assessment.state().name()
+            ));
+            versionValueLabel.setText(MessageFormat.format(
+                    resources.getString("assessmentBuilder.editor.publishedVersion"),
+                    version.versionNumber()
+            ));
+            titleField.setText(version.title());
+            descriptionField.setText(version.description().orElse(""));
+            orderingPolicyComboBox.getSelectionModel().select(version.orderingPolicy());
+            randomizeOptionsCheckBox.setSelected(version.randomizeOptions());
+            durationField.setText(version.duration()
+                    .map(duration -> Long.toString(duration.toMinutes()))
+                    .orElse(""));
+            passThresholdField.setText(
+                    version.passThresholdPercent().isPresent()
+                            ? Integer.toString(version.passThresholdPercent().getAsInt())
+                            : ""
+            );
+            showGeneratedComponent(version.generatedComponent());
+            showSelectedQuestions(version.questionVersionIds());
+            availableQuestionsList.getItems().clear();
+            updateReadOnlyState(true);
+            newDraftButton.setVisible(assessment.state() == AssessmentState.PUBLISHED);
+            newDraftButton.setManaged(assessment.state() == AssessmentState.PUBLISHED);
+            newDraftButton.setDisable(assessment.state() != AssessmentState.PUBLISHED);
+            updatePreview();
+        } finally {
+            loading = false;
+        }
     }
 
     private void showGeneratedComponent(Optional<GeneratedComponentDefinition> component) {
@@ -531,14 +625,19 @@ public final class AssessmentBuilderController {
 
     private void showSelectedQuestions(List<String> versionIds) {
         List<AssessmentQuestionPresentation> selected = new ArrayList<>();
+        List<QuestionVersion> exactVersions = new ArrayList<>();
         for (String versionId : versionIds) {
             QuestionVersion version = assessmentService.findQuestionVersion(versionId)
                     .orElseThrow(() -> new IllegalStateException(
                             "Missing selected question version: " + versionId
                     ));
             selected.add(questionMapper.map(version));
+            exactVersions.add(version);
         }
+        selectedVersions.clear();
+        selectedVersions.addAll(exactVersions);
         selectedQuestionsList.getItems().setAll(selected);
+        updateGeographicCompatibility();
     }
 
     private void refreshAvailableQuestions() {
@@ -550,7 +649,7 @@ public final class AssessmentBuilderController {
                 .map(AssessmentQuestionPresentation::versionId)
                 .toList();
         List<AssessmentQuestionPresentation> available = assessmentService
-                .listSelectableQuestionVersions().stream()
+                .listSelectableQuestionVersions(geographicScopeComboBox.getValue()).stream()
                 .filter(version -> !selectedIds.contains(version.versionId()))
                 .map(questionMapper::map)
                 .toList();
@@ -563,6 +662,7 @@ public final class AssessmentBuilderController {
         titleField.setEditable(!readOnly);
         descriptionField.setEditable(!readOnly);
         orderingPolicyComboBox.setDisable(readOnly);
+        geographicScopeComboBox.setDisable(readOnly);
         randomizeOptionsCheckBox.setDisable(readOnly);
         durationField.setEditable(!readOnly);
         passThresholdField.setEditable(!readOnly);
@@ -669,6 +769,8 @@ public final class AssessmentBuilderController {
         Objects.requireNonNull(versionValueLabel, "versionValueLabel was not injected");
         Objects.requireNonNull(statusLabel, "statusLabel was not injected");
         Objects.requireNonNull(previewLabel, "previewLabel was not injected");
+        Objects.requireNonNull(geographicScopeComboBox, "geographicScopeComboBox was not injected");
+        Objects.requireNonNull(geographicCompatibilityLabel, "geographicCompatibilityLabel was not injected");
         Objects.requireNonNull(titleField, "titleField was not injected");
         Objects.requireNonNull(descriptionField, "descriptionField was not injected");
         Objects.requireNonNull(orderingPolicyComboBox,

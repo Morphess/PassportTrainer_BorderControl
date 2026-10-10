@@ -28,28 +28,15 @@ class GeneratedQuestionSetProviderTest {
         GeneratedQuestionSetProvider provider = new GeneratedQuestionSetProvider(
                 new QuizGenerationService(repository, Clock.systemUTC())
         );
-        QuizGenerationRequest request = new QuizGenerationRequest(
-                41L,
-                QuizSessionCoordinator.ANONYMOUS_USER_ID,
-                QuizMode.EXAMINATION,
-                1,
-                2,
-                Set.of(QuizQuestionType.DOCUMENT_TYPE),
-                Set.of(),
-                Set.of(),
-                Set.of(),
-                77L
-        );
+        QuizGenerationRequest request = new QuizGenerationRequest(41L, QuizSessionCoordinator.ANONYMOUS_USER_ID, QuizMode.EXAMINATION, 1, 2, Set.of(QuizQuestionType.DOCUMENT_TYPE), Set.of(), Set.of(), Set.of(), 77L, ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1);
 
         QuestionSet questionSet = provider.provide(new ua.passporttrainer.model.QuestionSetRequest(
                 request.sessionId(), request.userId(), request.mode(), request.randomSeed(),
-                new ua.passporttrainer.model.GeneratedExecutionDefinition(
-                        new ua.passporttrainer.model.QuizSessionConfiguration(
-                                request.mode(), request.questionCount(), request.optionCount(),
-                                request.allowedQuestionTypes(), request.continentIds(),
-                                request.entityIds(), request.documentTypes()
-                        )
-                )
+                new ua.passporttrainer.model.GeneratedExecutionDefinition(new ua.passporttrainer.model.QuizSessionConfiguration(
+                        request.mode(), request.questionCount(), request.optionCount(),
+                        request.allowedQuestionTypes(), request.continentIds(),
+                        request.entityIds(), request.documentTypes()
+                ), ua.passporttrainer.model.GeographicScope.world(), ua.passporttrainer.model.GeographicScopePolicy.LEGACY_WORLD_V1)
         ));
 
         assertEquals(1, repository.readCount);

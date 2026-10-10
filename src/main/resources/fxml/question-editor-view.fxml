@@ -41,6 +41,11 @@
                         <Label styleClass="section-title" text="%questionBank.editor.content" />
                         <Label styleClass="support-label" text="%questionBank.editor.type" />
                         <ComboBox fx:id="questionTypeComboBox" maxWidth="420.0" />
+                        <Label styleClass="support-label" text="%geography.applicability.label" />
+                        <ComboBox fx:id="applicabilityComboBox" maxWidth="420.0"
+                                  promptText="%geography.applicability.required" />
+                        <Label styleClass="support-label" wrapText="true"
+                               text="%geography.applicability.attestation" />
                         <Label styleClass="support-label" text="%questionBank.editor.prompt" />
                         <TextArea fx:id="promptField" prefRowCount="3" wrapText="true" />
                         <Label styleClass="support-label" text="%questionBank.editor.instructions" />

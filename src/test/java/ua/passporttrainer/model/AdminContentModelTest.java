@@ -93,20 +93,7 @@ class AdminContentModelTest {
         )));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new QuestionVersion(
-                        "version:1",
-                        "question:1",
-                        1,
-                        AuthoredQuestionType.THEORETICAL,
-                        "Prompt",
-                        Optional.of(" "),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        validOptions(),
-                        7,
-                        CREATED
-                )
+                () -> new QuestionVersion("version:1", "question:1", 1, AuthoredQuestionType.THEORETICAL, "Prompt", Optional.of(" "), Optional.empty(), Optional.empty(), Optional.empty(), validOptions(), 7, CREATED, ua.passporttrainer.model.QuestionApplicability.unclassified())
         );
     }
 
@@ -221,20 +208,7 @@ class AdminContentModelTest {
     }
 
     private static QuestionVersion version(List<QuestionOption> options) {
-        return new QuestionVersion(
-                "version:1",
-                "question:1",
-                1,
-                AuthoredQuestionType.THEORETICAL,
-                "Which document is required?",
-                Optional.empty(),
-                Optional.of("Explanation"),
-                Optional.of("BASIC"),
-                Optional.empty(),
-                options,
-                7,
-                CREATED
-        );
+        return new QuestionVersion("version:1", "question:1", 1, AuthoredQuestionType.THEORETICAL, "Which document is required?", Optional.empty(), Optional.of("Explanation"), Optional.of("BASIC"), Optional.empty(), options, 7, CREATED, ua.passporttrainer.model.QuestionApplicability.unclassified());
     }
 
     private static List<QuestionOption> validOptions() {

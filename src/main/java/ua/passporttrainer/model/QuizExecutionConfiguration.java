@@ -16,8 +16,14 @@ public record QuizExecutionConfiguration(
     }
 
     public static QuizExecutionConfiguration generated(QuizSessionConfiguration configuration) {
+        return generated(configuration, GeographicScope.world(), GeographicScopePolicy.LEGACY_WORLD_V1);
+    }
+
+    public static QuizExecutionConfiguration generated(
+            QuizSessionConfiguration configuration, GeographicScope scope, GeographicScopePolicy policy
+    ) {
         return new QuizExecutionConfiguration(
-                configuration.mode(), new GeneratedExecutionDefinition(configuration)
+                configuration.mode(), new GeneratedExecutionDefinition(configuration, scope, policy)
         );
     }
 }

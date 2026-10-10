@@ -14,6 +14,7 @@ import java.util.Optional;
 import ua.passporttrainer.database.DatabaseConnectionProvider;
 import ua.passporttrainer.model.AuthoredQuestionType;
 import ua.passporttrainer.model.QuestionOption;
+import ua.passporttrainer.model.QuestionApplicability;
 import ua.passporttrainer.model.QuestionVersion;
 import ua.passporttrainer.repository.QuestionVersionRepository;
 import ua.passporttrainer.repository.RepositoryAccessException;
@@ -23,7 +24,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
 
     private static final String SELECT_COLUMNS = "v.version_id, v.question_id, "
             + "v.version_number, v.question_type, v.prompt, v.instructions, v.explanation, "
-            + "v.difficulty, v.media_id, v.created_by, v.created_at, o.option_id, "
+            + "v.difficulty, v.media_id, v.created_by, v.created_at, v.applicability_kind, v.continent_code, o.option_id, "
             + "o.display_order, o.option_text, o.correct, o.media_id AS option_media_id";
     private static final String SELECT_BY_ID = "SELECT " + SELECT_COLUMNS
             + " FROM question_versions v LEFT JOIN question_options o "
@@ -156,6 +157,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
         private final Optional<String> mediaId;
         private final long createdBy;
         private final String createdAt;
+        private final QuestionApplicability applicability;
         private final List<QuestionOption> options = new ArrayList<>();
 
         private VersionAccumulator(
@@ -169,7 +171,8 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
                 Optional<String> difficulty,
                 Optional<String> mediaId,
                 long createdBy,
-                String createdAt
+                String createdAt,
+                QuestionApplicability applicability
         ) {
             this.versionId = versionId;
             this.questionId = questionId;
@@ -182,6 +185,7 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
             this.mediaId = mediaId;
             this.createdBy = createdBy;
             this.createdAt = createdAt;
+            this.applicability = applicability;
         }
 
         private static VersionAccumulator from(ResultSet resultSet) throws SQLException {
@@ -196,7 +200,9 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
                     Optional.ofNullable(resultSet.getString("difficulty")),
                     Optional.ofNullable(resultSet.getString("media_id")),
                     resultSet.getLong("created_by"),
-                    resultSet.getString("created_at")
+                    resultSet.getString("created_at"),
+                    QuestionApplicability.fromStorage(resultSet.getString("applicability_kind"),
+                            resultSet.getString("continent_code"))
             );
         }
 
@@ -213,7 +219,8 @@ public final class SQLiteQuestionVersionRepository implements QuestionVersionRep
                     mediaId,
                     options,
                     createdBy,
-                    Instant.parse(createdAt)
+                    Instant.parse(createdAt),
+                    applicability
             );
         }
     }

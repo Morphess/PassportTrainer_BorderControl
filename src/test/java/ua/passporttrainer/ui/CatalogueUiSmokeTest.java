@@ -93,6 +93,9 @@ import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AssessmentVersion;
 import ua.passporttrainer.model.AuthoredQuestionType;
 import ua.passporttrainer.model.Country;
+import ua.passporttrainer.model.ContinentCode;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.model.QuestionApplicability;
 import ua.passporttrainer.model.ExamResult;
 import ua.passporttrainer.model.NewUser;
 import ua.passporttrainer.model.PassportDocument;
@@ -176,6 +179,119 @@ class CatalogueUiSmokeTest {
     @AfterAll
     static void stopJavaFx() {
         Platform.exit();
+    }
+
+    @Test
+    void administratorAttestsApplicabilityAndPublishesAnExactRegionalHybridSnapshot() throws Exception {
+        Path root = temporaryDirectory.resolve("geographic-authoring");
+        Files.createDirectories(root);
+        CatalogueTestSupport.importCatalogue(root.resolve("catalogue.sqlite"));
+        var catalogue = CatalogueApplicationContext.openReadOnly(root.resolve("catalogue.sqlite"));
+        var generated = new GeneratedQuestionSetProvider(catalogue.quizGenerationService());
+        var application = ApplicationDatabaseContext.open(root.resolve("application.sqlite"), root.resolve("media"),
+                ua.passporttrainer.service.GeneratedComponentPreflight.using(generated));
+        loginAdministrator(application, "geographic-admin");
+        var legacy = application.adminQuestionService().createDraftQuestion(authoredInput("Legacy question"));
+        application.adminQuestionService().activateQuestion(legacy.questionId());
+        var legacyVersion = application.adminQuestionService().listQuestionVersions(legacy.questionId()).getFirst();
+
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var factory = adminAuthoringFactory(catalogue, application, owner -> Optional.empty(),
+                        prompt -> true, alwaysConfirmAssessments(), root);
+                var navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.QUESTION_BANK);
+                stage.show();
+                Parent bank = stage.getScene().getRoot();
+                control(bank, "#createQuestionButton", Button.class).fire();
+                Parent editor = stage.getScene().getRoot();
+                editor.applyCss();
+                editor.layout();
+                control(editor, "#promptField", TextArea.class).setText("Regional question");
+                control(editor, "#optionText-0", TextField.class).setText("Correct");
+                control(editor, "#optionText-1", TextField.class).setText("Incorrect");
+                control(editor, "#optionCorrect-0", RadioButton.class).setSelected(true);
+                @SuppressWarnings("unchecked")
+                ComboBox<QuestionApplicability> applicability = control(editor, "#applicabilityComboBox", ComboBox.class);
+                assertNull(applicability.getValue());
+                control(editor, "#saveButton", Button.class).fire();
+                assertEquals(RESOURCES.getString("geography.applicability.required"),
+                        control(editor, "#statusLabel", Label.class).getText());
+                assertEquals(List.of(legacy.questionId()), application.adminQuestionService().listQuestions()
+                        .stream().map(Question::questionId).toList());
+                applicability.getSelectionModel().select(QuestionApplicability.globalNeutral());
+                control(editor, "#saveButton", Button.class).fire();
+                var question = application.adminQuestionService().listQuestions().stream()
+                        .filter(item -> !item.questionId().equals(legacy.questionId())).findFirst().orElseThrow();
+                application.adminQuestionService().activateQuestion(question.questionId());
+                var neutralVersion = application.adminQuestionService().listQuestionVersions(question.questionId()).getFirst();
+                navigation.show(View.QUESTION_EDITOR, QuestionEditorController.class,
+                        controller -> controller.edit(question.questionId(), () -> { }));
+                editor = stage.getScene().getRoot();
+                editor.applyCss();
+                editor.layout();
+                control(editor, "#applicabilityComboBox", ComboBox.class).getSelectionModel()
+                        .select(QuestionApplicability.continent(ContinentCode.EUROPE));
+                control(editor, "#saveButton", Button.class).fire();
+                var history = application.adminQuestionService().listQuestionVersions(question.questionId());
+                assertEquals(2, history.size());
+                assertEquals(neutralVersion, history.getFirst());
+                assertEquals(QuestionApplicability.continent(ContinentCode.EUROPE), history.getLast().applicability());
+
+                navigation.show(View.ASSESSMENT_BUILDER, AssessmentBuilderController.class,
+                        controller -> controller.createNew(() -> { }));
+                Parent builder = stage.getScene().getRoot();
+                builder.applyCss();
+                builder.layout();
+                control(builder, "#titleField", TextField.class).setText("European hybrid");
+                control(builder, "#saveButton", Button.class).fire();
+                var assessment = application.adminAssessmentService().listAssessments().getFirst();
+                String assessmentId = assessment.assessmentId();
+                @SuppressWarnings("unchecked")
+                ListView<AssessmentQuestionPresentation> available = control(builder, "#availableQuestionsList", ListView.class);
+                available.getSelectionModel().select(available.getItems().stream()
+                        .filter(row -> row.versionId().equals(legacyVersion.versionId())).findFirst().orElseThrow());
+                control(builder, "#addQuestionButton", Button.class).fire();
+                available.getSelectionModel().select(available.getItems().stream()
+                        .filter(row -> row.versionId().equals(history.getLast().versionId())).findFirst().orElseThrow());
+                control(builder, "#addQuestionButton", Button.class).fire();
+                @SuppressWarnings("unchecked")
+                ComboBox<GeographicScope> scope = control(builder, "#geographicScopeComboBox", ComboBox.class);
+                scope.getSelectionModel().select(GeographicScope.continent(ContinentCode.EUROPE));
+                assertEquals(List.of(legacyVersion.versionId(), history.getLast().versionId()),
+                        application.adminAssessmentService().previewDraftDefinition(assessmentId).draft().questionVersionIds());
+                String warning = control(builder, "#geographicCompatibilityLabel", Label.class).getText();
+                assertTrue(warning.contains("Legacy question"));
+                assertFalse(warning.contains(legacyVersion.versionId()));
+                control(builder, "#publishButton", Button.class).fire();
+                assertEquals(RESOURCES.getString("assessmentBuilder.preflight.INCOMPATIBLE_QUESTION_GEOGRAPHY"),
+                        control(builder, "#statusLabel", Label.class).getText());
+                assertTrue(application.adminAssessmentService().listVersions(assessmentId).isEmpty());
+                @SuppressWarnings("unchecked")
+                ListView<AssessmentQuestionPresentation> selected = control(builder, "#selectedQuestionsList", ListView.class);
+                selected.getSelectionModel().selectFirst();
+                control(builder, "#removeQuestionButton", Button.class).fire();
+                control(builder, "#hybridCheckBox", CheckBox.class).setSelected(true);
+                control(builder, "#generatedCountField", TextField.class).setText("2");
+                control(builder, "#publishButton", Button.class).fire();
+                var published = application.adminAssessmentService().listVersions(assessmentId).getFirst();
+                assertEquals(GeographicScope.continent(ContinentCode.EUROPE), published.geographicScope());
+                assertEquals(ua.passporttrainer.model.AssessmentSource.HYBRID, published.source());
+                assertEquals(List.of(history.getLast().versionId()), published.questionVersionIds());
+                assertTrue(scope.isDisabled());
+                control(builder, "#newDraftButton", Button.class).fire();
+                assertEquals(published.geographicScope(), scope.getValue());
+                scope.getSelectionModel().select(GeographicScope.continent(ContinentCode.ASIA));
+                assertTrue(control(builder, "#geographicCompatibilityLabel", Label.class).getText()
+                        .contains("Regional question"));
+                assertEquals(published, application.adminAssessmentService().findVersion(published.versionId()).orElseThrow());
+                assertTrue(application.publishedAssessmentQueryService()
+                        .listLaunchableAssessments(GeographicScope.continent(ContinentCode.EUROPE)).contains(published));
+            } finally {
+                stage.close();
+            }
+        });
     }
 
     @Test
@@ -2672,6 +2788,8 @@ class CatalogueUiSmokeTest {
                 Parent editorRoot = stage.getScene().getRoot();
                 editorRoot.applyCss();
                 editorRoot.layout();
+                control(editorRoot, "#applicabilityComboBox", ComboBox.class)
+                        .getSelectionModel().select(QuestionApplicability.unclassified());
                 control(editorRoot, "#saveButton", Button.class).fire();
                 assertEquals(
                         RESOURCES.getString("questionBank.validation.invalid"),
@@ -3468,6 +3586,8 @@ class CatalogueUiSmokeTest {
                 control(editorRoot, "#optionText-1", TextField.class).setText("Wrong");
                 control(editorRoot, "#optionCorrect-0", RadioButton.class)
                         .setSelected(true);
+                control(editorRoot, "#applicabilityComboBox", ComboBox.class)
+                        .getSelectionModel().select(QuestionApplicability.unclassified());
                 control(editorRoot, "#saveButton", Button.class).fire();
 
                 Question question = application.adminQuestionService()
@@ -3772,24 +3892,16 @@ class CatalogueUiSmokeTest {
     }
 
     private static QuestionVersionInput authoredInput(String prompt) {
-        return new QuestionVersionInput(
-                AuthoredQuestionType.THEORETICAL,
-                prompt,
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                List.of(
-                        new QuestionOption(
-                                "option:" + prompt + ":correct", 0, "Correct", true,
-                                Optional.empty()
-                        ),
-                        new QuestionOption(
-                                "option:" + prompt + ":wrong", 1, "Wrong", false,
-                                Optional.empty()
-                        )
+        return new QuestionVersionInput(AuthoredQuestionType.THEORETICAL, prompt, Optional.empty(), Optional.empty(), Optional.empty(), List.of(
+                new QuestionOption(
+                        "option:" + prompt + ":correct", 0, "Correct", true,
+                        Optional.empty()
                 ),
-                Optional.empty()
-        );
+                new QuestionOption(
+                        "option:" + prompt + ":wrong", 1, "Wrong", false,
+                        Optional.empty()
+                )
+        ), Optional.empty(), ua.passporttrainer.model.QuestionApplicability.unclassified());
     }
 
     private static Path writeUiImage(Path path, int width, int height) throws Exception {

@@ -207,6 +207,10 @@ class AdminServicesAuthorizationTest {
                         "assessment:missing", AssessmentOrderingPolicy.FIXED,
                         false, Optional.of(Duration.ofMinutes(1)), OptionalInt.of(50)
                 ),
+                () -> context.adminAssessmentService().configureGeographicScope(
+                        "assessment:missing", ua.passporttrainer.model.GeographicScope.continent(
+                                ua.passporttrainer.model.ContinentCode.EUROPE)
+                ),
                 () -> context.adminAssessmentService()
                         .previewDraftDefinition("assessment:missing"),
                 () -> context.adminAssessmentService()
@@ -222,6 +226,10 @@ class AdminServicesAuthorizationTest {
                 () -> context.adminAssessmentService()
                         .findQuestionVersion("question-version:missing"),
                 () -> context.adminAssessmentService().listSelectableQuestionVersions(),
+                () -> context.adminAssessmentService().listSelectableQuestionVersions(
+                        ua.passporttrainer.model.GeographicScope.continent(
+                                ua.passporttrainer.model.ContinentCode.EUROPE)
+                ),
                 () -> context.adminAssessmentService()
                         .archiveAssessment("assessment:missing"),
                 () -> context.adminMediaService()
@@ -241,15 +249,7 @@ class AdminServicesAuthorizationTest {
     }
 
     private static QuestionVersionInput questionInput(String prompt) {
-        return new QuestionVersionInput(
-                AuthoredQuestionType.THEORETICAL,
-                prompt,
-                Optional.empty(),
-                Optional.of("One correct option"),
-                Optional.of("basic"),
-                OPTIONS,
-                Optional.empty()
-        );
+        return new QuestionVersionInput(AuthoredQuestionType.THEORETICAL, prompt, Optional.empty(), Optional.of("One correct option"), Optional.of("basic"), OPTIONS, Optional.empty(), ua.passporttrainer.model.QuestionApplicability.unclassified());
     }
 
     private ApplicationDatabaseContext open(String filename) throws Exception {
