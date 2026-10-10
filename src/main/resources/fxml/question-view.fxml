@@ -22,6 +22,7 @@
     <top>
         <VBox alignment="CENTER" spacing="5.0">
             <Label fx:id="progressLabel" styleClass="support-label, question-progress" />
+            <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label fx:id="remainingTimeLabel" styleClass="support-label" managed="false" visible="false" />
             <Label fx:id="promptLabel" styleClass="screen-title, question-prompt" textAlignment="CENTER" wrapText="true" />
             <Label fx:id="feedbackLabel" styleClass="question-feedback" />

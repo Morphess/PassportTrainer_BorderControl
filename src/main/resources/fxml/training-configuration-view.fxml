@@ -21,6 +21,7 @@
     <top>
         <VBox alignment="CENTER" spacing="6.0">
             <Label styleClass="screen-title" text="%training.configuration.title" />
+            <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label styleClass="support-label" text="%training.configuration.description" wrapText="true" />
         </VBox>
     </top>

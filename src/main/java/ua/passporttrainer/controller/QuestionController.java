@@ -26,6 +26,8 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import ua.passporttrainer.model.QuizMode;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
@@ -49,6 +51,15 @@ public final class QuestionController {
     private final SessionAbandonmentConfirmation abandonmentConfirmation;
     private final ResourceBundle resources;
 
+    private final ScopePresentation scopePresentation;
+    private GeographicScope returnScope = GeographicScope.world();
+    @FXML private Label scopeContextLabel;
+
+    public void showScope(GeographicScope scope) {
+        returnScope = Objects.requireNonNull(scope, "scope");
+        scopeContextLabel.setText(scopePresentation.label(
+                sessionCoordinator.executionDescriptor().orElseThrow().geographicScope()));
+    }
     private final ToggleGroup optionGroup = new ToggleGroup();
     private final Map<String, ToggleButton> optionControls = new LinkedHashMap<>();
     private boolean answerSubmitted;
@@ -110,6 +121,7 @@ public final class QuestionController {
                 abandonmentConfirmation, "abandonmentConfirmation"
         );
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.scopePresentation = new ScopePresentation(resources);
     }
 
     @FXML
@@ -302,11 +314,13 @@ public final class QuestionController {
         }
         resultShown = true;
         stopCountdown();
-        navigationService.replace(switch (mode) {
-            case TRAINING -> View.TRAINING_RESULT;
-            case EXAMINATION -> View.EXAMINATION_RESULT;
+        switch (mode) {
+            case TRAINING -> navigationService.replace(View.TRAINING_RESULT,
+                    TrainingResultController.class, controller -> controller.showScope(returnScope));
+            case EXAMINATION -> navigationService.replace(View.EXAMINATION_RESULT,
+                    ExaminationResultController.class, controller -> controller.showScope(returnScope));
             case LEARNING -> throw new IllegalStateException("Learning does not use the question view");
-        });
+        }
     }
 
     private void stopCountdown() {

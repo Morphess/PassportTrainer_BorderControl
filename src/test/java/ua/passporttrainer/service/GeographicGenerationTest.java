@@ -161,7 +161,8 @@ class GeographicGenerationTest {
         admin.configureGeographicScope(id, ASIA);
         assertEquals(List.of(europe), query.listLaunchableAssessments(EUROPE));
         assertEquals(europe, query.resolveHistoricalVersion(id, europe.versionId()));
-        var availability = new ScopeAvailabilityService(repository, REGISTRY, generated, query, new TrainingConfigurationFactory());
+        var availability = new ScopeAvailabilityService(new LearningService(repository, REGISTRY),
+                REGISTRY, generated, query, new TrainingConfigurationFactory());
         var full = availability.findAvailability(EUROPE);
         assertEquals(4, full.eligibleIssuerCount());
         assertEquals(16, full.eligibleDocumentCount());

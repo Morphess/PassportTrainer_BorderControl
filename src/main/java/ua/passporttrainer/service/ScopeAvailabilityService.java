@@ -1,11 +1,9 @@
 package ua.passporttrainer.service;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import ua.passporttrainer.geography.GeographyRegistry;
 import ua.passporttrainer.model.ContinentCode;
@@ -14,11 +12,9 @@ import ua.passporttrainer.model.GeneratedExecutionDefinition;
 import ua.passporttrainer.model.GeographicScope;
 import ua.passporttrainer.model.GeographicScopePolicy;
 import ua.passporttrainer.model.QuestionSetRequest;
-import ua.passporttrainer.model.QuizCandidate;
 import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.model.QuizGenerationFailureReason;
 import ua.passporttrainer.model.QuizSessionConfiguration;
-import ua.passporttrainer.repository.PassportRepository;
 
 /** Stage 14I read-only boundary: counts are facts, generated availability uses real provisioning. */
 public final class ScopeAvailabilityService {
@@ -46,17 +42,17 @@ public final class ScopeAvailabilityService {
         }
     }
 
-    private final PassportRepository passportRepository;
+    private final LearningService learningService;
     private final GeographyRegistry geographyRegistry;
     private final GeneratedQuestionSetProvider generatedProvider;
     private final PublishedAssessmentQueryService publishedQuery;
     private final TrainingConfigurationFactory trainingFactory;
 
-    public ScopeAvailabilityService(PassportRepository passportRepository, GeographyRegistry geographyRegistry,
+    public ScopeAvailabilityService(LearningService learningService, GeographyRegistry geographyRegistry,
                                     GeneratedQuestionSetProvider generatedProvider,
                                     PublishedAssessmentQueryService publishedQuery,
                                     TrainingConfigurationFactory trainingFactory) {
-        this.passportRepository = Objects.requireNonNull(passportRepository, "passportRepository");
+        this.learningService = Objects.requireNonNull(learningService, "learningService");
         this.geographyRegistry = Objects.requireNonNull(geographyRegistry, "geographyRegistry");
         this.generatedProvider = Objects.requireNonNull(generatedProvider, "generatedProvider");
         this.publishedQuery = Objects.requireNonNull(publishedQuery, "publishedQuery");
@@ -75,18 +71,11 @@ public final class ScopeAvailabilityService {
         Objects.requireNonNull(scope, "scope");
         GeographicScopePolicy policy = GeographicScopePolicy.forScope(scope);
         geographyRegistry.requirePolicy(scope, policy);
-        List<QuizCandidate> candidates = geographyRegistry.filterEligibleCandidates(
-                passportRepository.findQuizEligibleCandidates(), scope);
-        Set<String> issuers = new HashSet<>();
-        Set<String> documents = new HashSet<>();
-        for (QuizCandidate candidate : candidates) {
-            if (candidate.usable()) {
-                issuers.add(candidate.entityId());
-                documents.add(candidate.documentId());
-            }
-        }
-        return new ScopeAvailability(scope, geographyRegistry.revision(), issuers.size(), documents.size(),
-                !documents.isEmpty(), probe(trainingFactory.defaultConfiguration(), scope, policy),
+        var entities = learningService.findEligibleEntities(scope);
+        int documentCount = entities.stream().mapToInt(
+                ua.passporttrainer.presentation.LearningEntityPresentation::documentCount).sum();
+        return new ScopeAvailability(scope, geographyRegistry.revision(), entities.size(), documentCount,
+                documentCount > 0, probe(trainingFactory.defaultConfiguration(), scope, policy),
                 probe(GeneratedComponentDefinition.global(10).configuration(QuizMode.EXAMINATION), scope, policy),
                 publishedQuery.listLaunchableAssessments(scope).size());
     }

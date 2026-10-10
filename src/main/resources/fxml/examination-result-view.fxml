@@ -18,6 +18,7 @@
     <top>
         <VBox alignment="CENTER" spacing="8.0">
             <Label styleClass="screen-title" text="%examination.result.title" />
+            <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label styleClass="support-label" text="%examination.result.description" wrapText="true" />
             <Label fx:id="assessmentTitleLabel" styleClass="section-title" wrapText="true"
                    managed="false" visible="false" />

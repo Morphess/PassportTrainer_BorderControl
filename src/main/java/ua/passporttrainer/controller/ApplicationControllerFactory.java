@@ -46,6 +46,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     private final ResourceBundle resources;
     private final SessionAbandonmentConfirmation abandonmentConfirmation;
     private final TrainingConfigurationFactory trainingConfigurationFactory;
+    private final Optional<ua.passporttrainer.service.ScopeAvailabilityService> scopeAvailabilityService;
     private final QuestionPresentationMapper questionPresentationMapper;
     private final QuizGenerationFailureFormatter trainingFailureFormatter;
     private final QuizGenerationFailureFormatter examinationFailureFormatter;
@@ -89,6 +90,13 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         this.resources = Objects.requireNonNull(resources, "resources");
         this.abandonmentConfirmation = abandonmentConfirmation;
         this.trainingConfigurationFactory = new TrainingConfigurationFactory();
+        this.scopeAvailabilityService = catalogueContext == null ? Optional.empty() : Optional.of(
+                new ua.passporttrainer.service.ScopeAvailabilityService(
+                        catalogueContext.learningService(),
+                        ua.passporttrainer.geography.GeographyRegistry.defaultRegistry(),
+                        new ua.passporttrainer.service.GeneratedQuestionSetProvider(
+                                catalogueContext.quizGenerationService()),
+                        publishedAssessments, trainingConfigurationFactory));
         this.questionPresentationMapper = new QuestionPresentationMapper(resources);
         this.userResultsPresentationMapper = new UserResultsPresentationMapper(resources);
         this.trainingFailureFormatter = new QuizGenerationFailureFormatter(
@@ -132,6 +140,27 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             SessionAbandonmentConfirmation abandonmentConfirmation,
             ResourceBundle resources
     ) {
+        return available(catalogueContext, sessionCoordinator, examResultService,
+                accountSessionService, currentUserResultsService, publishedAssessments,
+                adminUiDependencies, assessmentUiDependencies, imageLocator,
+                abandonmentConfirmation, resources, WorldMapResourceLoader::loadDefault);
+    }
+
+    public static ApplicationControllerFactory available(
+            CatalogueApplicationContext catalogueContext,
+            QuizSessionCoordinator sessionCoordinator,
+            ExamResultService examResultService,
+            AccountSessionService accountSessionService,
+            CurrentUserResultsService currentUserResultsService,
+            PublishedAssessmentQueryService publishedAssessments,
+            Optional<AdminQuestionBankUiDependencies> adminUiDependencies,
+            Optional<AdminAssessmentUiDependencies> assessmentUiDependencies,
+            PassportImageLocator imageLocator,
+            SessionAbandonmentConfirmation abandonmentConfirmation,
+            ResourceBundle resources,
+            java.util.function.Supplier<WorldMapDefinition> mapLoader
+    ) {
+        Objects.requireNonNull(mapLoader, "mapLoader");
         Objects.requireNonNull(catalogueContext, "catalogueContext");
         Objects.requireNonNull(sessionCoordinator, "sessionCoordinator");
         Objects.requireNonNull(examResultService, "examResultService");
@@ -145,7 +174,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         ResourceBundle regionLabels = null;
         Throwable mapFailure = null;
         try {
-            mapDefinition = WorldMapResourceLoader.loadDefault();
+            mapDefinition = Objects.requireNonNull(mapLoader.get(), "map definition");
             regionLabels = ResourceBundle.getBundle("i18n.map-regions");
             WorldMapValidator.validate(
                     mapDefinition,
@@ -189,7 +218,9 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     adminAccessAvailable(),
                     assessmentAccessAvailable(),
                     resources,
-                    Optional.ofNullable(accountSessionService)
+                    Optional.ofNullable(accountSessionService),
+                    scopeAvailabilityService,
+                    mapFailure == null ? Optional.ofNullable(mapDefinition) : Optional.empty()
             );
         }
         if (controllerType == FirstRunAdministratorController.class) {
@@ -260,7 +291,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             );
         }
         if (controllerType == ModeSelectionController.class) {
-            return new ModeSelectionController(navigationService);
+            return new ModeSelectionController(navigationService, resources);
         }
         if (controllerType == LearningEntitySelectionController.class) {
             return new LearningEntitySelectionController(

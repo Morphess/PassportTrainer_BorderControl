@@ -20,6 +20,7 @@
     <top>
         <VBox spacing="6.0">
             <Label fx:id="headingLabel" styleClass="screen-title" text="%learning.unavailableHeading" />
+            <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label fx:id="documentTypeLabel" styleClass="section-title" />
             <Label fx:id="documentTitleLabel" styleClass="support-label learning-document-title" wrapText="true" />
             <Label fx:id="variantLabel" styleClass="support-label" wrapText="true" />

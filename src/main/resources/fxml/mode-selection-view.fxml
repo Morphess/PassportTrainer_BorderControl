@@ -16,6 +16,7 @@
     <top>
         <VBox alignment="CENTER" spacing="8.0">
             <Label styleClass="screen-title" text="%modes.title" />
+            <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" />
             <Label styleClass="support-label" text="%modes.description" wrapText="true" />
         </VBox>
     </top>

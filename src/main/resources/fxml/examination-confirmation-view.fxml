@@ -20,6 +20,7 @@
     <top>
         <VBox alignment="CENTER" spacing="8.0">
             <Label styleClass="screen-title" text="%examination.confirmation.title" />
+            <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label styleClass="support-label" text="%examination.source.description" wrapText="true" />
         </VBox>
     </top>

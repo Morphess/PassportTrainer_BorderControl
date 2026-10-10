@@ -18,6 +18,8 @@ import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.LearningDocumentPresentation;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.service.LearningService;
 
 /** Presents reviewed Learning documents as passive, non-scored study material. */
@@ -27,6 +29,9 @@ public final class LearningBrowserController {
     private final LearningService learningService;
     private final PassportImageLocator imageLocator;
     private final ResourceBundle resources;
+    private final ScopePresentation scopePresentation;
+    private GeographicScope scope = GeographicScope.world();
+    @FXML private Label scopeContextLabel;
 
     private List<LearningDocumentPresentation> documents = List.of();
     private int documentIndex = -1;
@@ -66,6 +71,7 @@ public final class LearningBrowserController {
         this.learningService = Objects.requireNonNull(learningService, "learningService");
         this.imageLocator = Objects.requireNonNull(imageLocator, "imageLocator");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.scopePresentation = new ScopePresentation(resources);
     }
 
     @FXML
@@ -92,8 +98,14 @@ public final class LearningBrowserController {
     }
 
     public void showEntity(String entityId) {
+        showEntity(entityId, GeographicScope.world());
+    }
+
+    public void showEntity(String entityId, GeographicScope scope) {
+        this.scope = Objects.requireNonNull(scope, "scope");
+        scopeContextLabel.setText(scopePresentation.label(scope));
         try {
-            documents = learningService.findEligibleDocuments(entityId);
+            documents = learningService.findEligibleDocuments(entityId, scope);
             if (documents.isEmpty()) {
                 showUnavailable("learning.entityUnavailable");
                 return;
@@ -130,7 +142,7 @@ public final class LearningBrowserController {
         navigationService.show(
                 View.TRAINING_CONFIGURATION,
                 TrainingConfigurationController.class,
-                controller -> controller.showForEntity(entityId)
+                controller -> controller.showForEntity(entityId, scope)
         );
     }
 

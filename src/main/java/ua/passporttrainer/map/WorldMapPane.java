@@ -6,6 +6,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.EnumMap;
+import java.util.Set;
+import ua.passporttrainer.geography.GeographyRegistry;
+import ua.passporttrainer.model.ContinentCode;
+import ua.passporttrainer.model.GeographicScope;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javafx.css.PseudoClass;
@@ -43,6 +48,61 @@ public final class WorldMapPane extends Pane {
     private Consumer<MapRegion> regionActivated = ignored -> { };
     private Function<MapRegion, String> regionLabelProvider = MapRegion::id;
     private String activeGroupId;
+    private Map<String, GeographicScope> regionScopes;
+    private Set<GeographicScope> unavailableScopes = Set.of();
+    private GeographicScope selectedScope;
+    private GeographicScope hoveredScope;
+    private GeographicScope focusedScope;
+    private Consumer<GeographicScope> scopeActivated;
+    private Runnable unavailableActivated;
+
+    /** Additive START mode; ordinary country-map interaction remains the default. */
+    public void enableScopeMode(
+            GeographyRegistry registry,
+            Function<GeographicScope, String> labels,
+            String unavailableLabel,
+            Consumer<GeographicScope> activated,
+            Runnable unavailable
+    ) {
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(labels, "labels");
+        Objects.requireNonNull(unavailableLabel, "unavailableLabel");
+        scopeActivated = Objects.requireNonNull(activated, "activated");
+        unavailableActivated = Objects.requireNonNull(unavailable, "unavailable");
+        var byContinent = new EnumMap<ContinentCode, GeographicScope>(ContinentCode.class);
+        for (var code : ContinentCode.values()) {
+            byContinent.put(code, GeographicScope.continent(code));
+        }
+        Map<String, GeographicScope> scopes = new LinkedHashMap<>();
+        for (MapRegion region : definition.orderedRegions()) {
+            if (!region.linked()) continue;
+            registry.entry(region.canonicalEntityId())
+                    .filter(entry -> entry.review() == GeographyRegistry.Review.MAPPED)
+                    .flatMap(GeographyRegistry.Entry::continent)
+                    .ifPresent(code -> scopes.put(region.id(), byContinent.get(code)));
+        }
+        regionScopes = Map.copyOf(scopes);
+        setRegionLabelProvider(region -> {
+            var scope = regionScopes.get(region.id());
+            return scope == null ? unavailableLabel : labels.apply(scope);
+        });
+        refreshScopeAppearance();
+    }
+
+    public void selectScope(GeographicScope scope) {
+        if (regionScopes == null) throw new IllegalStateException("Scope mode is not enabled");
+        selectedScope = Objects.requireNonNull(scope, "scope");
+        refreshScopeAppearance();
+    }
+
+    public void setUnavailableScopes(Set<GeographicScope> scopes) {
+        unavailableScopes = Set.copyOf(Objects.requireNonNull(scopes, "scopes"));
+        refreshScopeAppearance();
+    }
+
+    private void refreshScopeAppearance() {
+        for (String id : regionViews.keySet()) refreshAppearance(id);
+    }
     private double dragX;
     private double dragY;
     private boolean dragging;
@@ -287,6 +347,11 @@ public final class WorldMapPane extends Pane {
     }
 
     private void activate(MapRegion region) {
+        if (regionScopes != null) {
+            var scope = regionScopes.get(region.id());
+            if (scope == null) unavailableActivated.run(); else scopeActivated.accept(scope);
+            return;
+        }
         if (!region.linked()) {
             return;
         }
@@ -295,6 +360,11 @@ public final class WorldMapPane extends Pane {
     }
 
     private void setHoveredRegion(String regionId) {
+        if (regionScopes != null) {
+            hoveredScope = regionId == null ? null : regionScopes.get(regionId);
+            refreshScopeAppearance();
+            return;
+        }
         String previous = interactionState.hoveredRegionId().orElse(null);
         interactionState.hover(regionId);
         refreshAppearance(previous);
@@ -302,6 +372,11 @@ public final class WorldMapPane extends Pane {
     }
 
     private void setFocusedRegion(String regionId) {
+        if (regionScopes != null) {
+            focusedScope = regionId == null ? null : regionScopes.get(regionId);
+            refreshScopeAppearance();
+            return;
+        }
         String previous = interactionState.focusedRegionId().orElse(null);
         interactionState.focus(regionId);
         refreshAppearance(previous);
@@ -313,9 +388,25 @@ public final class WorldMapPane extends Pane {
             return;
         }
         MapRegion region = definition.regions().get(regionId);
-        MapInteractionState.RegionAppearance appearance = interactionState.appearance(regionId);
+        MapInteractionState.RegionAppearance appearance = regionScopes == null
+                ? interactionState.appearance(regionId) : null;
         for (RegionView view : regionViews.get(regionId)) {
             SVGPath path = view.path();
+            if (regionScopes != null) {
+                var scope = regionScopes.get(regionId);
+                boolean selectable = scope != null;
+                path.setFocusTraversable(selectable);
+                path.setAccessibleRole(selectable ? AccessibleRole.BUTTON : AccessibleRole.NODE);
+                path.pseudoClassStateChanged(LINKED, selectable);
+                path.pseudoClassStateChanged(NO_DATA, !selectable || unavailableScopes.contains(scope));
+                path.pseudoClassStateChanged(NEEDS_REVIEW, false);
+                path.pseudoClassStateChanged(HOVERED, selectable && scope.equals(hoveredScope));
+                path.pseudoClassStateChanged(FOCUSED, selectable && scope.equals(focusedScope));
+                path.pseudoClassStateChanged(SELECTED, selectable && (scope.equals(selectedScope)
+                        || selectedScope instanceof GeographicScope.World));
+                path.pseudoClassStateChanged(OUTSIDE_GROUP, false);
+                continue;
+            }
             path.pseudoClassStateChanged(LINKED, region.linked());
             path.pseudoClassStateChanged(NO_DATA, appearance.noData());
             path.pseudoClassStateChanged(NEEDS_REVIEW, appearance.needsReview());

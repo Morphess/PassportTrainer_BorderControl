@@ -1,34 +1,60 @@
 <?xml version="1.0" encoding="UTF-8"?>
-
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.VBox?>
-
-<VBox xmlns="http://javafx.com/javafx/25"
-      xmlns:fx="http://javafx.com/fxml/1"
-      fx:controller="ua.passporttrainer.controller.StartController"
-      alignment="CENTER"
-      spacing="18.0">
-    <children>
-        <Label fx:id="titleLabel" styleClass="title-label" text="%app.title" />
-        <Label fx:id="currentUserLabel" styleClass="support-label, current-user-label" />
-        <HBox alignment="CENTER" spacing="10.0">
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<BorderPane xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="ua.passporttrainer.controller.StartController"
+            fx:id="startRoot" minWidth="0" minHeight="0" styleClass="screen-root, start-map-root">
+    <top>
+        <FlowPane hgap="12" vgap="8" styleClass="start-account-bar">
+            <Label fx:id="titleLabel" styleClass="screen-title" text="%app.title" />
+            <Label fx:id="currentUserLabel" wrapText="true" maxWidth="340" styleClass="current-user-label" />
             <Button fx:id="logoutButton" onAction="#logout" text="%account.logout" />
             <Button fx:id="switchUserButton" onAction="#switchUser" text="%account.switchUser" />
-        </HBox>
-        <Label fx:id="statusLabel" styleClass="status-label" text="%app.initializationMessage" />
-        <Label fx:id="mapStatusLabel" styleClass="status-label" text="%app.initializationMessage" />
-        <Button fx:id="modeSelectionButton" onAction="#openModeSelection"
-                text="%start.openModes" />
-        <Button fx:id="resultsButton" onAction="#openResults" text="%results.open" />
-        <Button fx:id="questionBankButton" onAction="#openQuestionBank"
-                styleClass="primary-button" text="%questionBank.open" />
-        <Button fx:id="assessmentBuilderButton" onAction="#openAssessmentBuilder"
-                styleClass="primary-button" text="%assessmentBuilder.open" />
-        <Button fx:id="mapButton" defaultButton="true" onAction="#openWorldMap"
-                styleClass="primary-button" text="%start.openWorldMap" />
-        <Button fx:id="catalogueButton" onAction="#openCatalogue"
-                text="%start.openCatalogue" />
-    </children>
-</VBox>
+        </FlowPane>
+    </top>
+    <left>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" minWidth="220" prefWidth="220" maxWidth="220" styleClass="start-side-scroll">
+            <VBox spacing="8" styleClass="content-panel">
+                <Label text="%map.scopeHeading" wrapText="true" styleClass="section-title" />
+                <ToggleButton fx:id="scopeWORLD" maxWidth="Infinity" wrapText="true" />
+                <ToggleButton fx:id="scopeEUROPE" maxWidth="Infinity" wrapText="true" />
+                <ToggleButton fx:id="scopeASIA" maxWidth="Infinity" wrapText="true" />
+                <ToggleButton fx:id="scopeAFRICA" maxWidth="Infinity" wrapText="true" />
+                <ToggleButton fx:id="scopeNORTH_AMERICA" maxWidth="Infinity" wrapText="true" />
+                <ToggleButton fx:id="scopeSOUTH_AMERICA" maxWidth="Infinity" wrapText="true" />
+                <ToggleButton fx:id="scopeOCEANIA" maxWidth="Infinity" wrapText="true" />
+                <Button fx:id="modeSelectionButton" onAction="#openModeSelection" text="%start.openModes" wrapText="true" maxWidth="Infinity" />
+                <Separator />
+                <Button fx:id="mapButton" onAction="#openWorldMap" text="%map.countryCatalogue" wrapText="true" maxWidth="Infinity" />
+                <Button fx:id="catalogueButton" onAction="#openCatalogue" text="%start.openCatalogue" wrapText="true" maxWidth="Infinity" />
+                <Button fx:id="resultsButton" onAction="#openResults" text="%results.open" wrapText="true" maxWidth="Infinity" />
+                <Button fx:id="questionBankButton" onAction="#openQuestionBank" text="%questionBank.open" wrapText="true" maxWidth="Infinity" />
+                <Button fx:id="assessmentBuilderButton" onAction="#openAssessmentBuilder" text="%assessmentBuilder.open" wrapText="true" maxWidth="Infinity" />
+            </VBox>
+        </ScrollPane>
+    </left>
+    <center>
+        <BorderPane minWidth="0" minHeight="0" styleClass="start-primary-map">
+            <center><StackPane fx:id="mapHost" minWidth="0" minHeight="0" styleClass="map-host" /></center>
+            <bottom>
+                <VBox spacing="6">
+                    <Label text="%map.primaryInstructions" wrapText="true" minWidth="0" styleClass="map-instructions" />
+                    <Label fx:id="mapStatusLabel" wrapText="true" minWidth="0" styleClass="support-label" />
+                </VBox>
+            </bottom>
+        </BorderPane>
+    </center>
+    <right>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" minWidth="260" prefWidth="260" maxWidth="260" styleClass="start-side-scroll">
+            <VBox spacing="10" styleClass="content-panel">
+                <Label fx:id="scopeNameLabel" wrapText="true" styleClass="section-title" />
+                <Label fx:id="countsLabel" wrapText="true" styleClass="support-label" />
+                <Label fx:id="statusLabel" wrapText="true" styleClass="support-label" />
+                <Button fx:id="learningButton" onAction="#openLearning" text="%modes.learning" maxWidth="Infinity" styleClass="primary-button" />
+                <Button fx:id="trainingButton" onAction="#openTraining" text="%modes.training" maxWidth="Infinity" styleClass="primary-button" />
+                <Button fx:id="examinationButton" onAction="#openExamination" text="%modes.examination" maxWidth="Infinity" styleClass="primary-button" />
+                <Button fx:id="refreshAvailabilityButton" onAction="#refreshAvailability" text="%map.refreshAvailability" wrapText="true" maxWidth="Infinity" />
+            </VBox>
+        </ScrollPane>
+    </right>
+</BorderPane>

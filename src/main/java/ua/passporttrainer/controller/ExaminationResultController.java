@@ -8,6 +8,8 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import ua.passporttrainer.model.QuestionSetExecutionDescriptor;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.model.QuizSessionCompletion;
 import ua.passporttrainer.model.QuizSessionLifecycle;
 import ua.passporttrainer.navigation.NavigationService;
@@ -26,6 +28,16 @@ public final class ExaminationResultController {
     private final ResourceBundle resources;
     private QuizSessionCompletion completedAttempt;
     private QuestionSetExecutionDescriptor executionDescriptor;
+    private final ScopePresentation scopePresentation;
+    private GeographicScope returnScope = GeographicScope.world();
+    @FXML private Label scopeContextLabel;
+
+    public void showScope(GeographicScope scope) {
+        returnScope = Objects.requireNonNull(scope, "scope");
+        scopeContextLabel.setText(scopePresentation.label(executionDescriptor.geographicScope()));
+        mainMenuButton.setText(MessageFormat.format(
+                resources.getString("map.backToScope"), scopePresentation.label(scope)));
+    }
 
     @FXML private Label assessmentTitleLabel;
     @FXML private Label passThresholdLabel;
@@ -60,6 +72,7 @@ public final class ExaminationResultController {
         this.sessionCoordinator = Objects.requireNonNull(sessionCoordinator, "sessionCoordinator");
         this.examResultService = Objects.requireNonNull(examResultService, "examResultService");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.scopePresentation = new ScopePresentation(resources);
     }
 
     @FXML
@@ -159,6 +172,7 @@ public final class ExaminationResultController {
     @FXML
     private void openMainMenu() {
         sessionCoordinator.abandon();
-        navigationService.resetTo(View.START);
+        navigationService.resetTo(View.START, StartController.class,
+                controller -> controller.selectScope(returnScope));
     }
 }

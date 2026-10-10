@@ -13,6 +13,9 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.VBox;
 import ua.passporttrainer.model.AssessmentVersion;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.model.GeographicScopePolicy;
+import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.model.QuizExecutionConfiguration;
 import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.navigation.NavigationService;
@@ -35,6 +38,16 @@ public final class ExaminationConfirmationController {
     private final PublishedAssessmentQueryService publishedAssessments;
     private final QuestionSetProvisionFailureFormatter provisionFailureFormatter;
     private final ResourceBundle resources;
+    private final ScopePresentation scopePresentation;
+    private GeographicScope returnScope = GeographicScope.world();
+
+    @FXML private Label scopeContextLabel;
+
+    public void showScope(GeographicScope scope) {
+        returnScope = Objects.requireNonNull(scope, "scope");
+        scopeContextLabel.setText(scopePresentation.label(scope));
+        refreshAssessments();
+    }
 
     @FXML private RadioButton generatedSourceButton;
     @FXML private RadioButton authoredSourceButton;
@@ -61,6 +74,7 @@ public final class ExaminationConfirmationController {
         this.failureFormatter = Objects.requireNonNull(failureFormatter, "failureFormatter");
         this.publishedAssessments = Objects.requireNonNull(publishedAssessments, "publishedAssessments");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.scopePresentation = new ScopePresentation(resources);
         provisionFailureFormatter = new QuestionSetProvisionFailureFormatter(resources);
     }
 
@@ -84,7 +98,7 @@ public final class ExaminationConfirmationController {
         });
         publishedAssessmentList.getSelectionModel().selectedItemProperty().addListener(
                 (observable, previous, current) -> updateSelection());
-        refreshAssessments();
+        showScope(GeographicScope.world());
     }
 
     @FXML
@@ -93,7 +107,7 @@ public final class ExaminationConfirmationController {
         publishedAssessmentList.getSelectionModel().clearSelection();
         publishedAssessmentList.getItems().clear();
         try {
-            publishedAssessmentList.getItems().setAll(publishedAssessments.listLaunchableAssessments());
+            publishedAssessmentList.getItems().setAll(publishedAssessments.listLaunchableAssessments(returnScope));
             publishedAssessmentList.setPlaceholder(new Label(resources.getString("examination.authored.empty")));
         } catch (RepositoryAccessException | QuestionSetProvisionException failure) {
             String message = resources.getString("examination.authored.error.load");
@@ -132,7 +146,8 @@ public final class ExaminationConfirmationController {
 
     private String publicationLabel(AssessmentVersion version) {
         return MessageFormat.format(resources.getString("examination.authored.item"),
-                version.title(), version.versionNumber(), version.totalQuestionCount(), policyLabel(version));
+                version.title(), version.versionNumber(), version.totalQuestionCount(), policyLabel(version))
+                + " · " + scopePresentation.label(version.geographicScope());
     }
 
     private String policyLabel(AssessmentVersion version) {
@@ -159,7 +174,8 @@ public final class ExaminationConfirmationController {
                 configuration = new QuizExecutionConfiguration(QuizMode.EXAMINATION,
                         selected.executionDefinition());
             } else {
-                configuration = QuizExecutionConfiguration.generated(configurationFactory.create());
+                configuration = QuizExecutionConfiguration.generated(configurationFactory.create(),
+                        returnScope, GeographicScopePolicy.forScope(returnScope));
             }
             sessionCoordinator.configure(configuration);
             sessionCoordinator.start();
@@ -173,7 +189,8 @@ public final class ExaminationConfirmationController {
             setError(resources.getString("examination.failure.unexpected"));
             return;
         }
-        navigationService.show(View.QUESTION);
+        navigationService.show(View.QUESTION, QuestionController.class,
+                controller -> controller.showScope(returnScope));
     }
 
     @FXML

@@ -186,6 +186,32 @@
     -fx-text-fill: #e2e8f0;
 }
 
+.start-map-root { -fx-padding: 12px; }
+.start-account-bar { -fx-padding: 0 0 12px 0; }
+.start-primary-map { -fx-padding: 0 12px; }
+.start-side-scroll,
+.start-side-scroll > .viewport { -fx-background-color: transparent; }
+.start-map-root .toggle-button {
+    -fx-background-color: #334155;
+    -fx-text-fill: #f8fafc;
+    -fx-padding: 10px;
+    -fx-border-color: transparent;
+    -fx-border-width: 2px;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-alignment: center-left;
+}
+.start-map-root .toggle-button:selected {
+    -fx-background-color: #1e3a5f;
+    -fx-border-color: #facc15;
+    -fx-font-weight: bold;
+}
+.start-map-root .toggle-button:focused {
+    -fx-border-color: #f8fafc;
+    -fx-border-style: segments(3, 3);
+}
+.start-map-root .toggle-button:hover { -fx-background-color: #475569; }
+
 .mode-selection-panel,
 .learning-selection-panel {
     -fx-max-width: 620px;

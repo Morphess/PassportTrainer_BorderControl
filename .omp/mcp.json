@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "megamemory-passport": {
+      "type": "stdio",
+      "command": "/home/morphes/.local/npm/bin/megamemory",
+      "env": {
+        "MEGAMEMORY_DB_PATH": "/home/morphes/Стільниця/BorderControl_Passport_Trainer/.megamemory/knowledge.db"
+      },
+      "cwd": "/home/morphes/Стільниця/BorderControl_Passport_Trainer"
+    }
+  }
+}

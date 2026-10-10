@@ -17,7 +17,8 @@ import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import ua.passporttrainer.model.QuizExecutionConfiguration;
 import ua.passporttrainer.model.QuizQuestionType;
-import ua.passporttrainer.model.QuizSessionConfiguration;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.LearningEntityPresentation;
@@ -37,6 +38,11 @@ public final class TrainingConfigurationController {
     private final TrainingConfigurationFactory configurationFactory;
     private final QuizGenerationFailureFormatter failureFormatter;
     private final ResourceBundle resources;
+    private final ScopePresentation scopePresentation;
+    private GeographicScope returnScope = GeographicScope.world();
+
+    @FXML
+    private Label scopeContextLabel;
 
     @FXML
     private Spinner<Integer> questionCountSpinner;
@@ -71,6 +77,7 @@ public final class TrainingConfigurationController {
         this.configurationFactory = Objects.requireNonNull(configurationFactory, "configurationFactory");
         this.failureFormatter = Objects.requireNonNull(failureFormatter, "failureFormatter");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.scopePresentation = new ScopePresentation(resources);
     }
 
     @FXML
@@ -86,14 +93,26 @@ public final class TrainingConfigurationController {
         Objects.requireNonNull(startTrainingButton, "startTrainingButton was not injected");
 
         configureScopeCells();
+        scopeComboBox.valueProperty().addListener((observable, previous, current) -> updateCapacity(current));
+        showScope(GeographicScope.world());
+    }
+
+    public void showScope(GeographicScope scope) {
+        returnScope = Objects.requireNonNull(scope, "scope");
+        scopeContextLabel.setText(scopePresentation.label(scope));
+        scopeComboBox.getSelectionModel().clearSelection();
+        scopeComboBox.getItems().clear();
+        capacityLabel.setText("");
         setError(null);
         try {
-            List<LearningEntityPresentation> entities = learningService.findEligibleEntities();
+            List<LearningEntityPresentation> entities = learningService.findEligibleEntities(scope);
             int totalDocuments = entities.stream()
                     .mapToInt(LearningEntityPresentation::documentCount)
                     .sum();
             scopeComboBox.getItems().add(TrainingScopePresentation.all(
-                    resources.getString("training.scope.all"),
+                    scope.equals(GeographicScope.world())
+                            ? resources.getString("training.scope.all")
+                            : scopePresentation.label(scope),
                     totalDocuments
             ));
             entities.stream()
@@ -103,7 +122,6 @@ public final class TrainingConfigurationController {
                             entity.documentCount()
                     ))
                     .forEach(scopeComboBox.getItems()::add);
-            scopeComboBox.valueProperty().addListener((observable, previous, current) -> updateCapacity(current));
             scopeComboBox.getSelectionModel().selectFirst();
             startTrainingButton.setDisable(totalDocuments == 0);
             if (totalDocuments == 0) {
@@ -117,12 +135,17 @@ public final class TrainingConfigurationController {
     }
 
     public void showForEntity(String entityId) {
+        showForEntity(entityId, GeographicScope.world());
+    }
+
+    public void showForEntity(String entityId, GeographicScope scope) {
         Objects.requireNonNull(entityId, "entityId");
         if (entityId.isBlank()) {
             throw new IllegalArgumentException("entityId must not be blank");
         }
+        showScope(scope);
         TrainingScopePresentation matchingScope = scopeComboBox.getItems().stream()
-                .filter(scope -> scope.entityId().filter(entityId::equals).isPresent())
+                .filter(item -> item.entityId().filter(entityId::equals).isPresent())
                 .findFirst()
                 .orElse(null);
         if (matchingScope == null) {
@@ -148,19 +171,20 @@ public final class TrainingConfigurationController {
             return;
         }
 
-        QuizSessionConfiguration configuration;
+        QuizExecutionConfiguration configuration;
         try {
             configuration = configurationFactory.create(
                     questionCountSpinner.getValue(),
                     questionTypes,
-                    scope.entityId()
+                    scope.entityId(),
+                    returnScope
             );
         } catch (IllegalArgumentException exception) {
             setError(resources.getString("training.validation.invalidConfiguration"));
             return;
         }
 
-        sessionCoordinator.configure(QuizExecutionConfiguration.generated(configuration));
+        sessionCoordinator.configure(configuration);
         try {
             sessionCoordinator.start();
         } catch (QuizGenerationException failure) {
@@ -170,7 +194,8 @@ public final class TrainingConfigurationController {
             setError(resources.getString("training.failure.unexpected"));
             return;
         }
-        navigationService.show(View.QUESTION);
+        navigationService.show(View.QUESTION, QuestionController.class,
+                controller -> controller.showScope(returnScope));
     }
 
     @FXML

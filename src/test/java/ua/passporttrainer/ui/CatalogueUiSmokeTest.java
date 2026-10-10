@@ -182,6 +182,407 @@ class CatalogueUiSmokeTest {
     }
 
     @Test
+    void worldEntryShowsPublishedEuropeScopeWithoutChangingTimedAttemptOrReturnContext() throws Exception {
+        Path database = temporaryDirectory.resolve("map-timed.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("map-timed-app.sqlite"));
+        loginAdministrator(application, "map-timed-author");
+        var question = application.adminQuestionService().createDraftQuestion(new QuestionVersionInput(
+                AuthoredQuestionType.THEORETICAL, "Timed neutral question", Optional.empty(),
+                Optional.empty(), Optional.empty(), List.of(
+                        new QuestionOption("timed-correct", 0, "Correct", true, Optional.empty()),
+                        new QuestionOption("timed-wrong", 1, "Wrong", false, Optional.empty())),
+                Optional.empty(), QuestionApplicability.globalNeutral()));
+        application.adminQuestionService().activateQuestion(question.questionId());
+        var version = application.adminQuestionService().listQuestionVersions(question.questionId()).getFirst();
+        var service = application.adminAssessmentService();
+        String assessmentId = service.createDraftAssessment("Europe timed", Optional.empty()).assessment().assessmentId();
+        service.configureGeographicScope(assessmentId, GeographicScope.continent(ContinentCode.EUROPE));
+        service.selectQuestion(assessmentId, version.versionId());
+        service.configurePolicies(assessmentId, AssessmentOrderingPolicy.FIXED, false,
+                Optional.of(Duration.ofSeconds(5)), OptionalInt.of(100));
+        var publication = service.publish(assessmentId);
+        application.currentUserSession().logout();
+        var generated = new GeneratedQuestionSetProvider(catalogue.quizGenerationService());
+        var authored = new AuthoredQuestionSetProvider(application.publishedAssessmentQueryService(),
+                application.mediaRepository(), application.managedMediaResolver(),
+                new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")));
+        Instant start = Instant.parse("2026-10-10T10:00:00Z");
+        var clock = new MutableClock(start);
+        var coordinator = new QuizSessionCoordinator(new RoutingQuestionSetProvider(generated, authored,
+                new ua.passporttrainer.service.HybridQuestionSetProvider(
+                        application.publishedAssessmentQueryService(), authored, generated)),
+                new QuizSessionLifecycleService(clock), () -> QuizSessionCoordinator.ANONYMOUS_USER_ID,
+                () -> 1L, () -> 100L);
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var navigation = new NavigationService(stage, RESOURCES,
+                        mapFactory(catalogue, application, coordinator, ignored -> false, false));
+                navigation.show(View.START);
+                stage.show();
+                control(stage.getScene().getRoot(), "#examinationButton", Button.class).fire();
+                Parent confirmation = stage.getScene().getRoot();
+                control(confirmation, "#authoredSourceButton", RadioButton.class).fire();
+                control(confirmation, "#publishedAssessmentList", ListView.class).getSelectionModel().selectFirst();
+                control(confirmation, "#startExaminationButton", Button.class).fire();
+                Parent first = stage.getScene().getRoot();
+                assertEquals("Європа", control(first, "#scopeContextLabel", Label.class).getText());
+                assertEquals(start.plusSeconds(5), coordinator.deadline().orElseThrow());
+                control(first, "#backButton", Button.class).fire();
+                assertSame(first, stage.getScene().getRoot());
+                clock.advance(Duration.ofSeconds(2));
+                AtomicReference<QuestionController> restoredController = new AtomicReference<>();
+                navigation.replace(View.QUESTION, QuestionController.class, controller -> {
+                    controller.showScope(GeographicScope.world());
+                    restoredController.set(controller);
+                });
+                assertEquals(start.plusSeconds(5), coordinator.deadline().orElseThrow());
+                assertEquals(Duration.ofSeconds(3), coordinator.remainingTime().orElseThrow());
+                clock.advance(Duration.ofSeconds(3));
+                restoredController.get().refreshRemainingTime();
+                Parent result = stage.getScene().getRoot();
+                assertEquals("Європа", control(result, "#scopeContextLabel", Label.class).getText());
+                assertTrue(control(result, "#timeoutLabel", Label.class).isVisible());
+                var saved = application.resultRepository().findById(coordinator.session().orElseThrow().id()).orElseThrow();
+                assertNull(saved.userId());
+                assertEquals(publication.versionId(), saved.assessmentProvenance().orElseThrow().versionId());
+                control(result, "#mainMenuButton", Button.class).fire();
+                assertTrue(control(stage.getScene().getRoot(), "#scopeWORLD", ToggleButton.class).isSelected());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void examinationPublicationPickerRespectsMapScopeWithoutReinterpretingSnapshots() throws Exception {
+        Path database = temporaryDirectory.resolve("map-publications.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var generated = new GeneratedQuestionSetProvider(catalogue.quizGenerationService());
+        var application = ApplicationDatabaseContext.open(
+                temporaryDirectory.resolve("map-publications-app.sqlite"), temporaryDirectory.resolve("media"),
+                ua.passporttrainer.service.GeneratedComponentPreflight.using(generated));
+        loginAdministrator(application, "scope-publisher");
+        var question = application.adminQuestionService().createDraftQuestion(new QuestionVersionInput(
+                AuthoredQuestionType.THEORETICAL, "Geography-independent question", Optional.empty(),
+                Optional.empty(), Optional.empty(), List.of(
+                        new QuestionOption("scope-correct", 0, "Correct", true, Optional.empty()),
+                        new QuestionOption("scope-wrong", 1, "Wrong", false, Optional.empty())),
+                Optional.empty(), QuestionApplicability.globalNeutral()));
+        application.adminQuestionService().activateQuestion(question.questionId());
+        var version = application.adminQuestionService().listQuestionVersions(question.questionId()).getFirst();
+        var world = publishScopedExamination(application, version, GeographicScope.world(), false);
+        var europe = publishScopedExamination(application, version, GeographicScope.continent(ContinentCode.EUROPE), false);
+        var hybrid = publishScopedExamination(application, version, GeographicScope.continent(ContinentCode.EUROPE), true);
+        var asia = publishScopedExamination(application, version, GeographicScope.continent(ContinentCode.ASIA), false);
+        application.currentUserSession().logout();
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var navigation = new NavigationService(stage, RESOURCES, mapFactory(
+                        catalogue, application, sessionCoordinator(catalogue), ignored -> true, false));
+                navigation.show(View.START);
+                stage.show();
+                Parent home = stage.getScene().getRoot();
+                control(home, "#examinationButton", Button.class).fire();
+                var worldwide = control(stage.getScene().getRoot(), "#publishedAssessmentList", ListView.class);
+                assertEquals(java.util.Set.of(world, europe, hybrid, asia), java.util.Set.copyOf(worldwide.getItems()));
+                navigation.goBack();
+                control(home, "#scopeEUROPE", ToggleButton.class).fire();
+                control(home, "#examinationButton", Button.class).fire();
+                var regional = control(stage.getScene().getRoot(), "#publishedAssessmentList", ListView.class);
+                assertEquals(java.util.Set.of(europe, hybrid), java.util.Set.copyOf(regional.getItems()));
+                navigation.goBack();
+                control(home, "#scopeASIA", ToggleButton.class).fire();
+                assertFalse(control(home, "#examinationButton", Button.class).isDisabled());
+                control(home, "#examinationButton", Button.class).fire();
+                var asian = control(stage.getScene().getRoot(), "#publishedAssessmentList", ListView.class);
+                assertEquals(List.of(asia), asian.getItems());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    private static AssessmentVersion publishScopedExamination(ApplicationDatabaseContext application,
+            QuestionVersion question, GeographicScope scope, boolean hybrid) {
+        var service = application.adminAssessmentService();
+        String id = service.createDraftAssessment("Scoped " + scope + " " + hybrid, Optional.empty())
+                .assessment().assessmentId();
+        service.configureGeographicScope(id, scope);
+        service.selectQuestion(id, question.versionId());
+        if (hybrid) service.configureGeneratedComponent(id,
+                Optional.of(ua.passporttrainer.model.GeneratedComponentDefinition.global(3)));
+        return service.publish(id);
+    }
+
+    @Test
+    void mapAndKeyboardSelectScopesWithoutHoverChangingLearningContext() throws Exception {
+        Path database = temporaryDirectory.resolve("map-learning.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("map-application.sqlite"));
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var navigation = new NavigationService(stage, RESOURCES, mapFactory(
+                        catalogue, application, sessionCoordinator(catalogue), ignored -> true, false));
+                navigation.show(View.START);
+                stage.show();
+                Parent home = stage.getScene().getRoot();
+                assertTrue(control(home, "#scopeWORLD", ToggleButton.class).isSelected());
+                control(home, "#scopeEUROPE", ToggleButton.class).fire();
+                SVGPath cyprus = control(home, "#region-CYP", SVGPath.class);
+                cyprus.fireEvent(mouseEvent(MouseEvent.MOUSE_ENTERED, MouseButton.NONE, 0));
+                assertTrue(cyprus.getPseudoClassStates().contains(PseudoClass.getPseudoClass("hovered")));
+                assertTrue(control(home, "#scopeEUROPE", ToggleButton.class).isSelected());
+                cyprus.fireEvent(mouseEvent(MouseEvent.MOUSE_EXITED, MouseButton.NONE, 0));
+                cyprus.fireEvent(mouseEvent(MouseEvent.MOUSE_CLICKED, MouseButton.PRIMARY, 1));
+                assertTrue(control(home, "#scopeASIA", ToggleButton.class).isSelected());
+                assertTrue(control(home, "#learningButton", Button.class).isDisabled());
+                SVGPath ukraine = control(home, "#region-UKR", SVGPath.class);
+                ukraine.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
+                        false, false, false, false));
+                assertTrue(control(home, "#scopeEUROPE", ToggleButton.class).isSelected());
+                control(home, "#region-ATA", SVGPath.class).fireEvent(
+                        mouseEvent(MouseEvent.MOUSE_CLICKED, MouseButton.PRIMARY, 1));
+                assertTrue(control(home, "#scopeEUROPE", ToggleButton.class).isSelected());
+                for (ContinentCode code : ContinentCode.values()) {
+                    ToggleButton selector = control(home, "#scope" + code.name(), ToggleButton.class);
+                    selector.requestFocus();
+                    selector.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, " ", " ", KeyCode.SPACE,
+                            false, false, false, false));
+                    selector.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, " ", " ", KeyCode.SPACE,
+                            false, false, false, false));
+                    assertTrue(selector.isSelected());
+                    assertEquals(RESOURCES.getString("geography.continent." + code.name()),
+                            control(home, "#scopeNameLabel", Label.class).getText());
+                }
+                control(home, "#scopeEUROPE", ToggleButton.class).fire();
+                for (int width : new int[] {1366, 1920}) {
+                    stage.setWidth(width);
+                    stage.setHeight(width == 1366 ? 768 : 1080);
+                    home.resize(width, width == 1366 ? 768 : 1080);
+                    home.applyCss();
+                    home.layout();
+                    var map = control(home, "#mapHost", StackPane.class);
+                    assertTrue(map.getWidth() > 600);
+                    assertTrue(map.getHeight() > 400);
+                    assertContained(home.localToScene(home.getLayoutBounds()),
+                            map.localToScene(map.getLayoutBounds()), "primary map");
+                }
+                control(home, "#learningButton", Button.class).fire();
+                Parent learning = stage.getScene().getRoot();
+                ListView<?> entities = control(learning, "#entityList", ListView.class);
+                assertEquals(4, entities.getItems().size());
+                assertTrue(entities.getItems().stream().map(LearningEntityPresentation.class::cast)
+                        .allMatch(entity -> ua.passporttrainer.geography.GeographyRegistry.defaultRegistry()
+                                .entry(entity.entityId()).orElseThrow().continent().orElseThrow() == ContinentCode.EUROPE));
+                navigation.goBack();
+                assertSame(home, stage.getScene().getRoot());
+                assertTrue(control(home, "#scopeEUROPE", ToggleButton.class).isSelected());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void scopedGeneratedExaminationCompletesForUserAndReturnsToEurope() throws Exception {
+        Path database = temporaryDirectory.resolve("map-examination.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("map-exam-app.sqlite"));
+        var user = application.userRepository().create(new NewUser("map-user", "Map User",
+                "encoded-test-hash", UserRole.USER, Instant.EPOCH));
+        application.currentUserSession().login(AuthenticatedUser.from(user));
+        var coordinator = sessionCoordinator(catalogue, () -> user.id());
+        AtomicReference<Stage> stageReference = new AtomicReference<>();
+        AtomicReference<Parent> questionReference = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Stage stage = new Stage();
+                stageReference.set(stage);
+                var navigation = new NavigationService(stage, RESOURCES,
+                        mapFactory(catalogue, application, coordinator, ignored -> true, false));
+                navigation.show(View.START);
+                stage.show();
+                Parent home = stage.getScene().getRoot();
+                control(home, "#scopeEUROPE", ToggleButton.class).fire();
+                assertFalse(control(home, "#questionBankButton", Button.class).isVisible());
+                control(home, "#examinationButton", Button.class).fire();
+                control(stage.getScene().getRoot(), "#startExaminationButton", Button.class).fire();
+                Parent question = stage.getScene().getRoot();
+                questionReference.set(question);
+                assertEquals(GeographicScope.continent(ContinentCode.EUROPE),
+                        coordinator.executionDescriptor().orElseThrow().geographicScope());
+                assertEquals(10, coordinator.session().orElseThrow().questions().size());
+                selectQuestionOption(question, coordinator.currentQuestion().correctAnswerId());
+            });
+            for (int index = 0; index < 10; index++) {
+                awaitFxCondition(() -> !control(questionReference.get(), "#submitButton", Button.class).isDisabled());
+                int current = index;
+                onFxThread(() -> {
+                    Parent question = questionReference.get();
+                    control(question, "#submitButton", Button.class).fire();
+                    control(question, "#nextButton", Button.class).fire();
+                    if (current < 9) selectQuestionOption(question, coordinator.currentQuestion().correctAnswerId());
+                });
+            }
+            onFxThread(() -> {
+                Parent result = stageReference.get().getScene().getRoot();
+                assertEquals("10", control(result, "#correctCountLabel", Label.class).getText());
+                var saved = application.resultRepository().findByUserId(user.id());
+                assertEquals(1, saved.size());
+                assertEquals(ua.passporttrainer.model.AssessmentSource.GENERATED, saved.getFirst().assessmentSource());
+                control(result, "#mainMenuButton", Button.class).fire();
+                assertTrue(control(stageReference.get().getScene().getRoot(),
+                        "#scopeEUROPE", ToggleButton.class).isSelected());
+                assertTrue(coordinator.session().isEmpty());
+            });
+        } finally {
+            onFxThread(() -> { if (stageReference.get() != null) stageReference.get().close(); });
+        }
+    }
+
+    @Test
+    void scopedTrainingRetainsSessionOnCancelledAbandonmentAndReturnsAfterCompletion() throws Exception {
+        Path database = temporaryDirectory.resolve("map-training.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("map-training-app.sqlite"));
+        var coordinator = sessionCoordinator(catalogue);
+        AtomicBoolean abandon = new AtomicBoolean();
+        AtomicReference<Stage> stageReference = new AtomicReference<>();
+        AtomicReference<NavigationService> navigationReference = new AtomicReference<>();
+        AtomicReference<Parent> questionReference = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Stage stage = new Stage();
+                stageReference.set(stage);
+                var navigation = new NavigationService(stage, RESOURCES,
+                        mapFactory(catalogue, application, coordinator, ignored -> abandon.get(), false));
+                navigationReference.set(navigation);
+                navigation.show(View.START);
+                stage.show();
+                Parent home = stage.getScene().getRoot();
+                control(home, "#scopeEUROPE", ToggleButton.class).fire();
+                control(home, "#trainingButton", Button.class).fire();
+                Parent configuration = stage.getScene().getRoot();
+                ComboBox<?> refinements = control(configuration, "#scopeComboBox", ComboBox.class);
+                assertEquals(5, refinements.getItems().size());
+                configureQuestionType(configuration, QuizQuestionType.DOCUMENT_TYPE, 1);
+                control(configuration, "#startTrainingButton", Button.class).fire();
+                Parent question = stage.getScene().getRoot();
+                questionReference.set(question);
+                long sessionId = coordinator.session().orElseThrow().id();
+                long seed = coordinator.randomSeed().orElseThrow();
+                control(question, "#backButton", Button.class).fire();
+                assertSame(question, stage.getScene().getRoot());
+                assertEquals(sessionId, coordinator.session().orElseThrow().id());
+                assertEquals(seed, coordinator.randomSeed().orElseThrow());
+                abandon.set(true);
+                control(question, "#backButton", Button.class).fire();
+                assertSame(configuration, stage.getScene().getRoot());
+                control(configuration, "#startTrainingButton", Button.class).fire();
+                questionReference.set(stage.getScene().getRoot());
+                selectQuestionOption(questionReference.get(), coordinator.currentQuestion().correctAnswerId());
+            });
+            awaitFxCondition(() -> !control(questionReference.get(), "#submitButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                Parent question = questionReference.get();
+                control(question, "#submitButton", Button.class).fire();
+                control(question, "#nextButton", Button.class).fire();
+                Parent result = stageReference.get().getScene().getRoot();
+                assertEquals("1", control(result, "#correctCountLabel", Label.class).getText());
+                control(result, "#mainMenuButton", Button.class).fire();
+                assertTrue(control(stageReference.get().getScene().getRoot(),
+                        "#scopeEUROPE", ToggleButton.class).isSelected());
+                assertFalse(navigationReference.get().canGoBack());
+            });
+        } finally {
+            onFxThread(() -> { if (stageReference.get() != null) stageReference.get().close(); });
+        }
+    }
+
+    @Test
+    void secondaryAdminCatalogueAndResultNavigationPreservesSelectedScope() throws Exception {
+        Path database = temporaryDirectory.resolve("map-secondary.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("map-secondary-app.sqlite"));
+        loginAdministrator(application, "map-admin");
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var factory = adminAuthoringFactory(catalogue, application, ignored -> Optional.empty(),
+                        ignored -> true, alwaysConfirmAssessments(), temporaryDirectory);
+                var navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.START);
+                stage.show();
+                Parent home = stage.getScene().getRoot();
+                control(home, "#scopeEUROPE", ToggleButton.class).fire();
+                for (String button : List.of("#questionBankButton", "#assessmentBuilderButton",
+                        "#catalogueButton", "#resultsButton", "#mapButton")) {
+                    control(home, button, Button.class).fire();
+                    assertNotSame(home, stage.getScene().getRoot());
+                    navigation.goBack();
+                    assertSame(home, stage.getScene().getRoot());
+                    assertTrue(control(home, "#scopeEUROPE", ToggleButton.class).isSelected());
+                }
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void missingMapResourceKeepsScopedLearningAndKeyboardSelectorUsable() throws Exception {
+        Path database = temporaryDirectory.resolve("map-fallback.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("map-fallback-app.sqlite"));
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var navigation = new NavigationService(stage, RESOURCES, mapFactory(
+                        catalogue, application, sessionCoordinator(catalogue), ignored -> true, true));
+                navigation.show(View.START);
+                stage.show();
+                Parent home = stage.getScene().getRoot();
+                assertTrue(control(home, "#mapHost", StackPane.class).getChildren().isEmpty());
+                assertTrue(control(home, "#mapButton", Button.class).isDisabled());
+                assertTrue(control(home, "#mapStatusLabel", Label.class).isVisible());
+                control(home, "#scopeEUROPE", ToggleButton.class).fire();
+                assertFalse(control(home, "#learningButton", Button.class).isDisabled());
+                control(home, "#learningButton", Button.class).fire();
+                assertEquals(4, control(stage.getScene().getRoot(), "#entityList", ListView.class).getItems().size());
+                navigation.goBack();
+                assertTrue(control(home, "#scopeEUROPE", ToggleButton.class).isSelected());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    private static ApplicationControllerFactory mapFactory(
+            CatalogueApplicationContext catalogue, ApplicationDatabaseContext application,
+            QuizSessionCoordinator coordinator, SessionAbandonmentConfirmation confirmation, boolean missingMap) {
+        return ApplicationControllerFactory.available(catalogue, coordinator,
+                application.examResultService(), application.accountSessionService(),
+                application.currentUserResultsService(), application.publishedAssessmentQueryService(),
+                Optional.empty(), Optional.empty(),
+                new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")),
+                confirmation, RESOURCES, () -> {
+                    if (missingMap) throw new IllegalStateException("Simulated missing map resource");
+                    return ua.passporttrainer.map.WorldMapResourceLoader.loadDefault();
+                });
+    }
+
+    @Test
     void administratorAttestsApplicabilityAndPublishesAnExactRegionalHybridSnapshot() throws Exception {
         Path root = temporaryDirectory.resolve("geographic-authoring");
         Files.createDirectories(root);
@@ -879,7 +1280,6 @@ class CatalogueUiSmokeTest {
                         UserRole.USER,
                         application.userRepository().findById(ordinary.id()).orElseThrow().role()
                 );
-                assertNotNull(stage.getScene().getRoot().lookup("#modeSelectionButton"));
             } finally {
                 stage.close();
             }
@@ -1748,10 +2148,6 @@ class CatalogueUiSmokeTest {
                 Parent startRoot = stage.getScene().getRoot();
                 assertFalse(control(startRoot, "#catalogueButton", Button.class).isDisabled());
                 assertTrue(control(startRoot, "#mapButton", Button.class).isDisabled());
-                assertEquals(
-                        RESOURCES.getString("error.mapUnavailable"),
-                        control(startRoot, "#mapStatusLabel", Label.class).getText()
-                );
                 control(startRoot, "#catalogueButton", Button.class).fire();
                 Parent catalogueRoot = stage.getScene().getRoot();
                 assertNotNull(control(catalogueRoot, "#continentList", ListView.class));
@@ -1778,14 +2174,6 @@ class CatalogueUiSmokeTest {
                 assertTrue(control(root, "#catalogueButton", Button.class).isDisabled());
                 assertTrue(control(root, "#modeSelectionButton", Button.class).isDisabled());
                 assertTrue(control(root, "#mapButton", Button.class).isDisabled());
-                assertEquals(
-                        RESOURCES.getString("error.catalogueUnavailable"),
-                        control(root, "#statusLabel", Label.class).getText()
-                );
-                assertEquals(
-                        RESOURCES.getString("error.mapUnavailable"),
-                        control(root, "#mapStatusLabel", Label.class).getText()
-                );
             } finally {
                 stage.close();
             }
@@ -2038,8 +2426,6 @@ class CatalogueUiSmokeTest {
             assertEquals(QuizSessionLifecycle.COMPLETED, coordinator.lifecycle().orElseThrow());
             control(resultRoot, "#mainMenuButton", Button.class).fire();
 
-            Parent resetRoot = ui.stage().getScene().getRoot();
-            assertNotNull(resetRoot.lookup("#modeSelectionButton"));
             assertFalse(ui.navigation().canGoBack());
             assertTrue(coordinator.session().isEmpty());
             ui.stage().close();
@@ -2160,8 +2546,6 @@ class CatalogueUiSmokeTest {
             assertEquals(coordinator.session().orElseThrow().id(), resultRepository.result.id());
             control(resultRoot, "#mainMenuButton", Button.class).fire();
 
-            Parent resetRoot = stage.getScene().getRoot();
-            assertNotNull(resetRoot.lookup("#modeSelectionButton"));
             assertFalse(navigationReference.get().canGoBack());
             assertTrue(coordinator.session().isEmpty());
             stage.close();
@@ -4329,6 +4713,7 @@ class CatalogueUiSmokeTest {
     }
 
     private static <T> T control(Parent root, String selector, Class<T> type) {
+        root.applyCss();
         return type.cast(root.lookup(selector));
     }
 

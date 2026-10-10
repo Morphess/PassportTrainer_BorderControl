@@ -2,7 +2,7 @@
 
 ## Мета
 
-Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Catalogue/review tooling залишається read-only; catalogue/map/Learning/Training, generated/authored/hybrid Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14H додає geographic foundations/V009; map-centric UI — Stage 14I, responsive presentation — Stage 14J, terminology — Stage 14K, final integration — Stage 14L. Active-session persistence та Windows packaging залишаються майбутніми етапами.
+Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Catalogue/review tooling залишається read-only; catalogue/map/Learning/Training, generated/authored/hybrid Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14H додає geographic foundations/V009; Stage 14I робить World Map основним START із scope-aware navigation. Responsive presentation — Stage 14J, terminology — Stage 14K, final integration — Stage 14L. Active-session persistence та Windows packaging залишаються майбутніми етапами.
 
 ## Шари та дозволені залежності
 
@@ -308,6 +308,17 @@ AUTHORED/HYBRID descriptor retains immutable publication scope; generated descri
 
 `LearningService` має scoped read entries; `TrainingConfigurationFactory` має scoped execution configuration з country refinement тільки всередині outer continent. JavaFX-independent `ScopeAvailabilityService` надає eligible issuer/document counts та generated availability через справжнє provisioning для стандартної конфігурації; counts не є capacity promise, actual start завжди preflight-иться. Service не створює sessions/JavaFX nodes/navigation. Stage 14I підключить ці boundaries до map; scope persistence у Results, terminology registry і serialized enum rename не входять до Stage 14H.
 
+### Map-centric application entry — Stage 14I
+
+`START` після login/bootstrap/anonymous entry показує existing `WorldMapPane` як primary surface. Initial scope — explicit WORLD. Native localized toggle selector і map activation викликають один `StartController.selectScope`; hover/focus не змінює scope. Region→scope associations кешуються з canonical linked entity IDs через `GeographyRegistry`, а не SVG position чи legacy map group. Antarctica/unlinked regions не створюють training scope. Secondary country/catalogue map зберігає незалежну country interaction.
+
+`ScopeAvailabilityService` constructor-injects `LearningService`, registry, generated provider, publication query та Training factory. Counts відповідають reviewed/deduplicated learner content; mode availability спирається на real preflight, не rough counts. START оновлює availability при scene attachment/return та explicit refresh. Query failure — localized unknown state плюс diagnostic logging, без invented zero counts; map loading/render failure — non-fatal localized warning зі збереженим native selector.
+
+Selected/return scope — controller-owned immutable values, передані existing `NavigationService` initializers до Learning/Training/Examination/question/result controllers. History Back зберігає original root/context; result map return робить scoped `resetTo(START)`. Current execution scope показується з retained descriptor, а не з return context: WORLD entry може запустити EUROPE publication і повернутися до WORLD без reinterpretation snapshot. Таймер, abandonment, ownership/provenance і shared QuizSession lifecycle залишаються authoritative runtime boundaries.
+
+Compact secondary navigation містить Catalogue, My Results, account/session actions та Admin tools; Admin visibility не заміняє service/factory authorization. Primary map і scope side panels використовують resizable layout/scroll containers; Stage 14J ще володіє responsive question/image/typography redesign, Stage 14K — terminology. Schema лишається V009.
+
+### Runtime question/session invariants
 `QuizQuestion` вимагає щонайменше два options з унікальними stable IDs, рівно одну correct option та type-specific shape. `QuizSession` зберігає незмінні question/answer invariants. Normal lifecycle completion вимагає всіх відповідей; лише typed `QuizSessionCompletion` із reason `TIMED_OUT` дозволяє incomplete Examination summary. `ExamResult` зберігає canonical IDs, nullable user, descriptor-derived source/provenance, timestamps і correct/total counts; incorrect count, percentage та duration обчислюються. `AUTHORED`/`HYBRID` results вимагають immutable assessment ID/version.
 
 Для `EXAMINATION` coordinator повертає `QuizAnswerSubmissionResult.Accepted` без correctness/correct option і не показує score до `COMPLETED`; для `TRAINING` повертається authoritative `Feedback` і доступний active score. Duplicate/post-completion answers та early normal completion відхиляються; timeout не послаблює normal completion rules.

@@ -6,6 +6,9 @@ import java.util.ResourceBundle;
 
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
+import javafx.scene.control.Button;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.model.QuizSessionLifecycle;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
@@ -21,6 +24,18 @@ public final class TrainingResultController {
     private final QuizSessionCoordinator sessionCoordinator;
     private final QuizGenerationFailureFormatter failureFormatter;
     private final ResourceBundle resources;
+    private final ScopePresentation scopePresentation;
+    private GeographicScope returnScope = GeographicScope.world();
+    @FXML private Label scopeContextLabel;
+    @FXML private Button mainMenuButton;
+
+    public void showScope(GeographicScope scope) {
+        returnScope = Objects.requireNonNull(scope, "scope");
+        scopeContextLabel.setText(scopePresentation.label(
+                sessionCoordinator.executionDescriptor().orElseThrow().geographicScope()));
+        mainMenuButton.setText(MessageFormat.format(
+                resources.getString("map.backToScope"), scopePresentation.label(scope)));
+    }
 
     @FXML
     private Label correctCountLabel;
@@ -43,6 +58,7 @@ public final class TrainingResultController {
         this.sessionCoordinator = Objects.requireNonNull(sessionCoordinator, "sessionCoordinator");
         this.failureFormatter = Objects.requireNonNull(failureFormatter, "failureFormatter");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.scopePresentation = new ScopePresentation(resources);
     }
 
     @FXML
@@ -80,7 +96,8 @@ public final class TrainingResultController {
             setError(resources.getString("training.failure.unexpected"));
             return;
         }
-        navigationService.replace(View.QUESTION);
+        navigationService.replace(View.QUESTION, QuestionController.class,
+                controller -> controller.showScope(returnScope));
     }
 
     @FXML
@@ -92,7 +109,8 @@ public final class TrainingResultController {
     @FXML
     private void openMainMenu() {
         sessionCoordinator.abandon();
-        navigationService.resetTo(View.START);
+        navigationService.resetTo(View.START, StartController.class,
+                controller -> controller.selectScope(returnScope));
     }
 
     private void setError(String message) {

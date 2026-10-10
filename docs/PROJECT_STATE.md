@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after Stage 14H geographic scope, question applicability, and application V009. It distinguishes implemented behavior from architectural contracts and planned work.
+This document records the repository state after Stage 14I map-centric main interface on the Stage 14H geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
 
 ### Current technical baseline
 
@@ -20,6 +20,7 @@ This document records the repository state after Stage 14H geographic scope, que
 - Maven Wrapper scripts for Unix and Windows.
 - Early Maven Enforcer guard requiring JDK 25 or newer.
 - JavaFX development launch through `exec-maven-plugin` and the existing `Launcher`.
+- The primary START surface after login, first-admin completion, or anonymous entry is the reused vector World Map, with explicit WORLD initial selection, six canonical continent choices, a keyboard-equivalent selector, authoritative availability, and scope-preserving learner navigation.
 - JavaFX catalogue flow from START through continent/entity selection, document selection, and passport-image details, with back navigation between every screen.
 - JavaFX interactive-map flow from START through map or fallback entity selection into the existing document and passport-image screens, with the same instance-local back navigation.
 - A reproducibly generated Natural Earth 5.1.1 Ukraine-POV Robinson SVG with 249 unique `ADM0_A3` region IDs, pinned source/output hashes, retained public-domain notice, and a pinned `mapshaper@0.7.61` generation tool that validates staged output before atomic replacement.
@@ -43,9 +44,9 @@ This document records the repository state after Stage 14H geographic scope, que
 - `QuizGenerationService`, which filters canonical verified eligible candidates, applies canonical continent/entity/document-type scopes, builds all four supported question types, selects semantic distractors, shuffles through one injectable seeded random source, prevents repeated correct documents/images, and exposes the same generation algorithm to full-session callers and `GeneratedQuestionSetProvider` without creating a temporary second session.
 - An application-scoped, JavaFX-independent `QuizSessionCoordinator` that captures the injected owner once at session start, retains immutable configuration/execution policies/publication details, owns progression and one authoritative Examination deadline through the lifecycle service's injected `Clock`, and serializes normal/timeout completion without replacing `QuizSession`.
 - A minimal `QuizModePolicy` that exposes immediate correctness and active score only for Training; Examination receives accepted-answer progress only and exposes score after completion.
-- A complete non-scored Learning Mode UI: START mode entry, explicit mode selection, reviewed-entity selection, and a passive document browser with localized metadata, safe image loading, navigation progress, Previous/Next, country-scoped Training handoff, and back navigation.
-- A complete non-persistent Training Mode UI: global or country-scoped configuration, all four generated question types across image/text and image-card layouts, safe image gating, authoritative immediate feedback, in-place progression, completion/result summary, restart, new configuration, main-menu reset, and confirmed abandonment.
-- A complete generated Examination Mode UI with a fixed 10-question/4-option global policy, no active correctness/running score, confirmed abandonment, completion-only result disclosure, transactional result persistence, explicit localized save retry, new Examination, and main-menu reset.
+- A complete non-scored Learning Mode UI: map-selected WORLD/continent entry, reviewed-entity selection, and a passive document browser with localized metadata, safe image loading, navigation progress, Previous/Next, country-refined Training within the selected scope, and contextual Back navigation.
+- A complete non-persistent Training Mode UI: WORLD/continent outer scope with bounded country refinement, all four generated question types across image/text and image-card layouts, safe image gating, authoritative immediate feedback, in-place progression, completion/result summary, restart, new configuration, contextual map return, and confirmed abandonment.
+- A complete generated Examination Mode UI with the existing fixed 10-question/4-option policy inside WORLD or the selected continent, no active correctness/running score, confirmed abandonment, completion-only result disclosure, transactional result persistence, explicit localized save retry, new Examination, and contextual map return.
 - Published authored Examination selection in the same confirmation screen and shared question/result flow: exact latest publication, explicit stale/archive/media/repository recovery, anonymous/USER/ADMIN execution, presentation-only countdown, timeout summaries, and optional inclusive pass-threshold judgment.
 - A JavaFX-independent `LearningService` that reuses `PassportRepository.findQuizEligibleCandidates()`, defensively applies the canonical `QuizCandidate.usable()` contract, deduplicates by canonical document, and returns stable presentation-safe entity/document models without creating a `QuizSession`.
 - A JUnit suite covering isolated catalogue/application SQLite integration and V1–V9 migration/rollback; Admin authoring, immutable versions/media/components/geography; authentication/results; generated regression; authored/hybrid snapshot queries, published/draft coexistence, deterministic composition/origins/media preflight; and shared JavaFX vertical behavior.
@@ -385,6 +386,17 @@ Stage 14H established that:
 - Focused migration, registry, applicability, publication, scoped runtime, and shared UI regression pass. Native FXML/factory smoke covers explicit applicability, immutable next versions, retained incompatible selections, blocked publication, regional Hybrid publication, and inherited next-draft scope.
 - Stage 14I owns the map-centric interface; responsive presentation and normative terminology remain Stage 14J/14K. Serialized legacy document/strategy codes and protected passport assets/catalogue/review/manifests are unchanged.
 
+Stage 14I established that:
+
+- START is now the primary map surface after authenticated, anonymous, and first-admin entry. WORLD is explicitly selected initially; six localized native toggle selectors and map mouse/keyboard activation invoke the same scope-selection action. Hover/focus only previews, and Antarctica cannot select a training scope.
+- `WorldMapPane` reuses existing issuer-linked geometry and caches canonical registry-derived scope associations, without coordinate-based membership or new map data. The separate secondary country/catalogue map retains its original country interaction.
+- `ScopeAvailabilityService` is composed through the existing scoped `LearningService` boundary, so reviewed/deduplicated counts match learner content. Real generated provisioning and published queries determine mode availability. Failed availability queries are logged and localized as unknown rather than zero content, with an explicit refresh action.
+- Learning, Training, and Examination controllers receive immutable scope values through navigation initializers. Training country refinement stays inside its outer scope; the publication picker applies exact query compatibility and displays publication scope. Runtime question/result scope comes from the execution descriptor, separately from the map return context.
+- Secondary Catalogue, My Results, account actions, Question Bank, and Assessment Builder remain accessible. Existing Admin service/factory authorization, abandonment confirmation, owner/provenance capture, timeout deadline, and result persistence behavior are preserved; no global mutable selected-continent state is introduced.
+- Missing/invalid map resources leave START usable with a localized warning and the native selector. Native FXML/factory coverage exercises mouse/keyboard selection, scoped Learning/Training/Examination, publication filtering, contextual returns, Admin navigation, failure fallback, and timed-view restoration. Real native map rendering was inspected at 1366×768 and 1920×1080.
+- No migration, registry crosswalk, protected data, shared session lifecycle, or result-schema change is introduced. Responsive quiz/document presentation and normative terminology remain Stage 14J/14K.
+
+
 ### Known technical debt
 
 - Domain records outside the Stage 4C quiz scope still provide limited validation of identifiers, nullability, and value ranges.
@@ -422,4 +434,4 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 
 ### Immediate next step
 
-Stage 14H is complete. Stage 14I adds the map-centric interface using the scoped service boundaries; Stage 14J/14K cover responsive presentation and normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging.
+Stage 14I is complete. Stage 14J adds responsive quiz/document presentation; Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging.

@@ -18,6 +18,7 @@
     <top>
         <VBox spacing="8.0">
             <Label styleClass="screen-title" text="%learning.selectionTitle" />
+            <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label fx:id="messageLabel" styleClass="support-label" text="%learning.selectionNotice" wrapText="true" />
         </VBox>
     </top>
