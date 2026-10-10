@@ -25,7 +25,8 @@ public record AssessmentVersion(
         long createdBy,
         Instant createdAt,
         long publishedBy,
-        Instant publishedAt
+        Instant publishedAt,
+        Optional<GeneratedComponentDefinition> generatedComponent
 ) {
     public AssessmentVersion {
         versionId = requireText(versionId, "versionId");
@@ -47,6 +48,11 @@ public record AssessmentVersion(
         orderingPolicy = Objects.requireNonNull(orderingPolicy, "orderingPolicy");
         duration = validateDuration(duration);
         passThresholdPercent = validatePassThreshold(passThresholdPercent);
+        generatedComponent = Objects.requireNonNull(generatedComponent, "generatedComponent");
+        if (generatedComponent.isPresent()
+                && (long) questionCount + generatedComponent.orElseThrow().questionCount() > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Total question count exceeds the supported range");
+        }
         requirePositive(createdBy, "createdBy");
         createdAt = Objects.requireNonNull(createdAt, "createdAt");
         requirePositive(publishedBy, "publishedBy");
@@ -54,6 +60,21 @@ public record AssessmentVersion(
         if (publishedAt.isBefore(createdAt)) {
             throw new IllegalArgumentException("publishedAt must not precede createdAt");
         }
+    }
+
+    public AssessmentSource source() {
+        return generatedComponent.isPresent() ? AssessmentSource.HYBRID : AssessmentSource.AUTHORED;
+    }
+
+    public int totalQuestionCount() {
+        return questionCount
+                + (generatedComponent.isPresent() ? generatedComponent.orElseThrow().questionCount() : 0);
+    }
+
+    public AssessmentExecutionDefinition executionDefinition() {
+        return generatedComponent.isPresent()
+                ? new HybridAssessmentExecutionDefinition(assessmentId, versionId)
+                : new PublishedAssessmentExecutionDefinition(assessmentId, versionId);
     }
 
     private static List<String> validateQuestionVersionIds(List<String> values) {

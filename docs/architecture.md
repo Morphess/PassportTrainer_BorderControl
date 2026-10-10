@@ -2,7 +2,7 @@
 
 ## Мета
 
-Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Catalogue/review tooling залишається read-only; catalogue/map/Learning/Training, generated/authored Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14F.3 виконує published authored assessments через спільний runtime; HYBRID execution, active-session persistence та Windows packaging залишаються майбутніми етапами.
+Passport Trainer є локальним JavaFX desktop-застосунком із розділеними UI, application logic і SQLite boundaries. Catalogue/review tooling залишається read-only; catalogue/map/Learning/Training, generated/authored/hybrid Examination/results, local users, Question Bank/media та Assessment Builder реалізовані. Stage 14F завершено; final integration/hardening — Stage 14G, active-session persistence та Windows packaging залишаються майбутніми етапами.
 
 ## Шари та дозволені залежності
 
@@ -245,7 +245,7 @@ Controller не будує filesystem paths і не сканує source collecti
 | `LearningService` | `PassportRepository` | Deterministic passive Learning projections лише з `findQuizEligibleCandidates()`, додаткова перевірка `QuizCandidate.usable()`, canonical-document deduplication та entity filtering без session/score/persistence. |
 | `TrainingConfigurationFactory` | немає infrastructure dependencies | Перетворення прийнятих Training controls на immutable `QuizSessionConfiguration` з fixed option count 4 без дублювання generation rules. |
 | `ExaminationConfigurationFactory` | немає infrastructure dependencies | Створює fixed generated Examination configuration: 10 questions, 4 options, all four types, global scope. |
-| `QuestionSetProvider` / generated/authored/routing implementations | Existing generator або read-only publication/media boundaries | Generic `QuestionSetRequest` → validated ordered questions plus required descriptor; no lifecycle ownership, HYBRID explicitly unsupported. |
+| `QuestionSetProvider` / generated/authored/hybrid/routing implementations | Existing generator або read-only publication/media boundaries | Explicit source request → validated ordered questions and descriptor; Hybrid reuses component providers, never owns lifecycle or falls back. |
 | `QuizSessionLifecycleService` | `Clock` | Stable answer identity/correctness, duplicate/post-completion guards, full-answer normal completion та окремий typed Examination timeout без зміни `QuizSession`. |
 | `QuizSessionCoordinator` | Provider, lifecycle/Clock, identity/seed suppliers | Immutable request/descriptor/owner snapshot; одна deadline; synchronized answer/expiry/completion; CREATED → ACTIVE → COMPLETED, feedback, restart and abandonment. |
 | `ExamResultService` | `ResultRepository` | Sole typed normal/timeout Examination summary writer; source/provenance лише з retained descriptor; unanswered questions входять у total як incorrect; anonymous `0L` → SQL NULL, schema unchanged. |
@@ -281,6 +281,16 @@ Stage 14F.2 `AuthoredQuestionSetProvider` читає exact immutable publication
 Managed runtime media resolve-иться з `VERIFY_SHA256` один раз на media identity у provision-local cache; catalogue references проходять лише `PassportImageLocator`, без copying. Presentation отримує resolved local URI без rehash на render. Typed failures розрізняють missing metadata/file, containment, checksum, invalid metadata/catalogue reference і unsupported source. Existing Admin publication поки відхиляє catalogue media без catalogue selection boundary; runtime resolution не додає такого authoring workflow.
 
 Authored FIXED зберігає persisted question order. SEEDED_RANDOM shuffle копії використовує `AuthoredOrdering.QUESTIONS = 0x415554485F515354`; option shuffle — `OPTIONS = 0x415554485F4F5054` та persistent QuestionVersion identity. Seed derivation: UTF-8 FNV-1a (`0xcbf29ce484222325`, prime `0x100000001b3`) XOR root/namespace, потім SplitMix64 finalizer (`0xbf58476d1ce4e5b9`, `0x94d049bb133111eb`, shifts 30/27/31). Fisher–Yates використовує `SplittableRandom`. Final numeric question IDs — 1..N; descriptor maps them to persistent versions. Generated seed/algorithm path не змінюється.
+
+V008 додає paired nullable `generated_question_count` / `generation_policy_id` до draft/version headers. Обидва NULL означають AUTHORED; додатний count і підтримуваний `GLOBAL_V1` разом з ≥1 authored reference означають HYBRID. Старий `question_count` залишається authored count; `totalQuestionCount()` включає component. SQL trigger забороняє update published component (також retroactive enable на старій publication) і delete Hybrid publication; repository publication atomically snapshots component разом з references/policies. Migration runner виконує full SQL script через pinned SQLite JDBC всередині наявної transaction, не розділяючи trigger body за semicolon.
+
+`GLOBAL_V1` фіксує global scopes, чотири original generated types і чотири options. `GeneratedComponentPreflight` у production отримує справжній generated provider з read-only catalogue context; data-only application contexts відхиляють Hybrid publication, а не пропускають перевірку. Count/policy/domain або insufficient pool failure не створює publication. Authored-only та standalone generated execution не отримують зайвих component rows.
+
+`HybridAssessmentExecutionDefinition(assessmentId, versionId)` не містить controller-supplied generator internals. Hybrid provider resolves exact launchable publication, projects authored component у persisted order через existing authored provider та генерує component через existing generated provider. Authored checkbox керує authored option shuffle; generated options зберігають existing `GLOBAL_V1` generator behavior.
+
+Child seed = SplitMix64(root XOR UTF-8 FNV-1a(published version ID) XOR namespace), з namespace `AUTHORED=0x4859425F41555448`, `GENERATED=0x4859425F47454E45`, `COMPOSITION=0x4859425F434F4D50`. FIXED canonical order — authored, потім generated; SEEDED_RANDOM shuffle combined copy використовує composition child seed. Final IDs обчислюються як 1..N після ordering. HYBRID descriptor maps тільки authored final IDs → QuestionVersion; відсутність mapping для відомого generated runtime question означає generated origin, і QuestionSet перевіряє повний type/origin partition.
+
+Reproducibility вимагає тієї самої publication/root seed/read-only candidate pool; policy version не freeze-ить catalogue records. Current pool перевіряється при publication і кожному runtime start. Missing authored snapshot/media, checksum, archived/stale assessment, invalid component/policy або insufficient generated pool блокують увесь start до створення session, без fallback чи reduced count. Generated questions/mapping не persist-яться. HYBRID використовує існуючі coordinator-owned deadline, timeout, inclusive threshold, ownership і descriptor-driven result writer без source-specific scoring.
 
 `QuizQuestion` вимагає щонайменше два options з унікальними stable IDs, рівно одну correct option та type-specific shape. `QuizSession` зберігає незмінні question/answer invariants. Normal lifecycle completion вимагає всіх відповідей; лише typed `QuizSessionCompletion` із reason `TIMED_OUT` дозволяє incomplete Examination summary. `ExamResult` зберігає canonical IDs, nullable user, descriptor-derived source/provenance, timestamps і correct/total counts; incorrect count, percentage та duration обчислюються. `AUTHORED`/`HYBRID` results вимагають immutable assessment ID/version.
 
@@ -349,11 +359,11 @@ NavigationService ──► Passport List View
 Runtime composition:
 
 1. `ApplicationLocations` нормалізує configured catalogue/image/application-DB/managed-media locations, derives platform per-user writable defaults і відхиляє overlap managed media з passport assets;
-2. `ApplicationDatabaseContext.open` створює parent directory/SQLite file і managed-media root, застосовує application migrations through V007 та composes result/user/authentication services разом із concrete Admin repositories/services/storage/resolver;
-3. `CatalogueApplicationContext.openReadOnly` окремо створює read-only `SQLiteConnectionProvider` і перевіряє catalogue migration version/integrity;
-4. catalogue context створює три read-only SQLite repositories та catalogue/Learning/generation services;
+2. `CatalogueApplicationContext.openReadOnly` перевіряє read-only catalogue version/integrity та створює catalogue/Learning/generation services;
+3. `ApplicationDatabaseContext.open` створює writable application DB/media root, застосовує migrations through V008 та composes services/repositories із явно injected real generated-pool preflight;
+4. `PassportTrainerApplication` повторно використовує ті самі generated/authored providers у Hybrid provider і explicit routing;
 5. `PassportTrainerApplication` створює image locator, lifecycle service, application-scoped coordinator, `AdminQuestionBankUiDependencies`, `AdminAssessmentUiDependencies` і controller factory, потім обирає first-run setup для empty user store або login;
-6. composition root routes explicit source definitions to generated/authored providers and injects coordinator-owned identity/seed; generated adaptation delegates the unchanged generator, while coordinator alone creates the session;
+6. composition root routes explicit source definitions to generated/authored/hybrid providers and injects coordinator-owned identity/seed; component providers reuse existing construction, while coordinator alone creates one session;
 7. factory окремо валідовує map resources, constructor-injects account/session/result/Admin services та presentation mappers у supported controllers, а `NavigationService` передає factory кожному `FXMLLoader`;
 8. first-run, login, registration, START, My Results, Question Bank/editor, Assessment Builder/version view, logout/switch та всі mode transitions використовують лише `NavigationService`; controllers не створюють concrete persistence.
 
@@ -379,7 +389,6 @@ Stage 14E підтверджує `NavigationService`-owned START/list/editor/bui
 ## Що навмисно не реалізовано
 
 - persistent settings та active quiz-session persistence;
-- HYBRID provider/composition and V008 (14F.4);
 - explicit permissions matrix, global/Admin analytics dashboard та rankings/comparisons.
 
 Ці компоненти додаються окремими етапами без порушення зафіксованого напрямку залежностей.

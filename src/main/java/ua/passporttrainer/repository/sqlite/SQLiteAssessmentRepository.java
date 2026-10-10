@@ -21,6 +21,7 @@ import ua.passporttrainer.model.AssessmentDraftDefinition;
 import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AssessmentVersion;
+import ua.passporttrainer.model.GeneratedComponentDefinition;
 import ua.passporttrainer.repository.AssessmentRepository;
 import ua.passporttrainer.repository.RepositoryAccessException;
 
@@ -31,11 +32,11 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
             + "created_by, created_at, updated_at";
     private static final String DRAFT_COLUMNS = "assessment_id, version_number, "
             + "ordering_policy, randomize_options, duration_seconds, pass_threshold_percent, "
-            + "created_by, created_at, updated_by, updated_at";
+            + "created_by, created_at, updated_by, updated_at, generated_question_count, generation_policy_id";
     private static final String VERSION_COLUMNS = "version_id, assessment_id, version_number, "
             + "title, description, question_count, ordering_policy, randomize_options, "
             + "duration_seconds, pass_threshold_percent, created_by, created_at, "
-            + "published_by, published_at";
+            + "published_by, published_at, generated_question_count, generation_policy_id";
 
     private final DatabaseConnectionProvider connectionProvider;
 
@@ -249,7 +250,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
     private static void insertDraft(Connection connection, AssessmentDraft draft)
             throws SQLException {
         String sql = "INSERT INTO assessment_drafts (" + DRAFT_COLUMNS
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             bindDraft(statement, draft);
             statement.executeUpdate();
@@ -260,7 +261,8 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
             throws SQLException {
         String sql = "UPDATE assessment_drafts SET version_number = ?, "
                 + "ordering_policy = ?, randomize_options = ?, duration_seconds = ?, "
-                + "pass_threshold_percent = ?, updated_by = ?, updated_at = ? "
+                + "pass_threshold_percent = ?, updated_by = ?, updated_at = ?, "
+                + "generated_question_count = ?, generation_policy_id = ? "
                 + "WHERE assessment_id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, draft.versionNumber());
@@ -270,7 +272,8 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
             setOptionalInt(statement, 5, draft.passThresholdPercent());
             statement.setLong(6, draft.updatedBy());
             statement.setString(7, draft.updatedAt().toString());
-            statement.setString(8, draft.assessmentId());
+            bindGeneratedComponent(statement, 8, draft.generatedComponent());
+            statement.setString(10, draft.assessmentId());
             if (statement.executeUpdate() != 1) {
                 throw new SQLException("Unknown assessment draft: " + draft.assessmentId());
             }
@@ -289,6 +292,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
         statement.setString(8, draft.createdAt().toString());
         statement.setLong(9, draft.updatedBy());
         statement.setString(10, draft.updatedAt().toString());
+        bindGeneratedComponent(statement, 11, draft.generatedComponent());
     }
 
     private static void insertDraftQuestions(Connection connection, AssessmentDraft draft)
@@ -308,7 +312,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
     private static void insertVersion(Connection connection, AssessmentVersion version)
             throws SQLException {
         String sql = "INSERT INTO assessment_versions (" + VERSION_COLUMNS
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, version.versionId());
             statement.setString(2, version.assessmentId());
@@ -324,6 +328,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
             statement.setString(12, version.createdAt().toString());
             statement.setLong(13, version.publishedBy());
             statement.setString(14, version.publishedAt().toString());
+            bindGeneratedComponent(statement, 15, version.generatedComponent());
             statement.executeUpdate();
         }
     }
@@ -487,7 +492,8 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
                     resultSet.getLong("created_by"),
                     Instant.parse(resultSet.getString("created_at")),
                     resultSet.getLong("updated_by"),
-                    Instant.parse(resultSet.getString("updated_at"))
+                    Instant.parse(resultSet.getString("updated_at")),
+                    generatedComponent(resultSet)
             );
         } catch (IllegalArgumentException | DateTimeParseException exception) {
             throw new SQLException("Invalid persisted assessment draft", exception);
@@ -514,10 +520,40 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
                     resultSet.getLong("created_by"),
                     Instant.parse(resultSet.getString("created_at")),
                     resultSet.getLong("published_by"),
-                    Instant.parse(resultSet.getString("published_at"))
+                    Instant.parse(resultSet.getString("published_at")),
+                    generatedComponent(resultSet)
             );
         } catch (IllegalArgumentException | DateTimeParseException exception) {
             throw new SQLException("Invalid persisted assessment version", exception);
+        }
+    }
+
+    private static Optional<GeneratedComponentDefinition> generatedComponent(ResultSet rows)
+            throws SQLException {
+        long count = rows.getLong("generated_question_count");
+        boolean absent = rows.wasNull();
+        String policy = rows.getString("generation_policy_id");
+        if (absent) {
+            if (policy != null) {
+                throw new SQLException("Partial generated component");
+            }
+            return Optional.empty();
+        }
+        if (policy == null || count <= 0 || count > Integer.MAX_VALUE) {
+            throw new SQLException("Invalid generated component");
+        }
+        return Optional.of(new GeneratedComponentDefinition((int) count, policy));
+    }
+
+    private static void bindGeneratedComponent(
+            PreparedStatement statement, int index, Optional<GeneratedComponentDefinition> component
+    ) throws SQLException {
+        if (component.isPresent()) {
+            statement.setInt(index, component.orElseThrow().questionCount());
+            statement.setString(index + 1, component.orElseThrow().generationPolicyId());
+        } else {
+            statement.setNull(index, Types.INTEGER);
+            statement.setNull(index + 1, Types.VARCHAR);
         }
     }
 
@@ -622,6 +658,7 @@ public final class SQLiteAssessmentRepository implements AssessmentRepository {
                 || version.randomizeOptions() != draft.randomizeOptions()
                 || !version.duration().equals(draft.duration())
                 || !version.passThresholdPercent().equals(draft.passThresholdPercent())
+                || !version.generatedComponent().equals(draft.generatedComponent())
                 || version.createdBy() != draft.createdBy()
                 || !version.createdAt().equals(draft.createdAt())) {
             throw new IllegalArgumentException("Published version must exactly snapshot the draft");

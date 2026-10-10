@@ -197,9 +197,24 @@ class AuthoredRuntimeFoundationTest {
         // Persistence fixture only: existing Admin publication intentionally has no catalogue-selection UI.
         var draft = context.adminAssessmentService().previewDraftDefinition(id);
         var aggregate = draft.assessment();
-        var version = new AssessmentVersion("catalogue-publication", id, 1, aggregate.title(), aggregate.description(),
-                List.of(question.versionId()), 1, AssessmentOrderingPolicy.FIXED, false, Optional.empty(), OptionalInt.empty(),
-                draft.draft().createdBy(), draft.draft().createdAt(), draft.draft().updatedBy(), draft.draft().updatedAt());
+        var version = new AssessmentVersion(
+                "catalogue-publication",
+                id,
+                1,
+                aggregate.title(),
+                aggregate.description(),
+                List.of(question.versionId()),
+                1,
+                AssessmentOrderingPolicy.FIXED,
+                false,
+                Optional.empty(),
+                OptionalInt.empty(),
+                draft.draft().createdBy(),
+                draft.draft().createdAt(),
+                draft.draft().updatedBy(),
+                draft.draft().updatedAt(),
+                Optional.empty()
+        );
         context.assessmentRepository().publish(draft, new AssessmentDefinition(id, AssessmentState.PUBLISHED,
                 aggregate.title(), aggregate.description(), aggregate.createdBy(), aggregate.createdAt(), aggregate.updatedAt()), version);
         var set = provider(context).provide(request(version, 1));
@@ -273,7 +288,10 @@ class AuthoredRuntimeFoundationTest {
         var generation = CatalogueApplicationContext.openReadOnly(catalogue).quizGenerationService();
         var context = AuthoredRuntimeTestSupport.open(directory);
         var version = AuthoredRuntimeTestSupport.publish(context, AuthoredRuntimeTestSupport.questions(context, 1));
-        var routing = new RoutingQuestionSetProvider(new GeneratedQuestionSetProvider(generation), provider(context));
+        var generatedProvider = new GeneratedQuestionSetProvider(generation);
+        var authoredProvider = provider(context);
+        var routing = new RoutingQuestionSetProvider(generatedProvider, authoredProvider,
+                new HybridQuestionSetProvider(context.publishedAssessmentQueryService(), authoredProvider, generatedProvider));
         for (QuizMode mode : List.of(QuizMode.TRAINING, QuizMode.EXAMINATION)) {
             var configuration = new QuizSessionConfiguration(mode, 10, 4, QuizQuestionType.generatedTypes(),
                     Set.of(), Set.of(), Set.of());

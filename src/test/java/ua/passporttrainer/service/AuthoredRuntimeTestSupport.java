@@ -23,9 +23,12 @@ public final class AuthoredRuntimeTestSupport {
     private AuthoredRuntimeTestSupport() { }
 
     public static ApplicationDatabaseContext open(Path directory) throws Exception {
+        return open(directory, GeneratedComponentPreflight.unavailable());
+    }
+
+    public static ApplicationDatabaseContext open(Path directory, GeneratedComponentPreflight preflight) throws Exception {
         ApplicationDatabaseContext context = ApplicationDatabaseContext.open(
-                directory.resolve("application.sqlite"), directory.resolve("media")
-        );
+                directory.resolve("application.sqlite"), directory.resolve("media"), preflight);
         var admin = context.userRepository().create(new NewUser(
                 "runtime-admin", "Runtime administrator", "fixture-password-hash",
                 UserRole.ADMIN, Instant.parse("2026-10-09T10:00:00Z")

@@ -19,7 +19,7 @@ import java.util.TreeMap;
 /** Applies the writable application database's ordered, checksummed migrations. */
 public final class ApplicationDatabaseMigrationRunner {
 
-    public static final int CURRENT_VERSION = 7;
+    public static final int CURRENT_VERSION = 8;
 
     private static final String MIGRATION_TABLE = "application_schema_migrations";
     private static final List<Migration> MIGRATIONS = List.of(
@@ -57,6 +57,11 @@ public final class ApplicationDatabaseMigrationRunner {
                     7,
                     "create_assessment_versions",
                     "/db/application-migration/V007__create_assessment_versions.sql"
+            ),
+            new Migration(
+                    8,
+                    "add_generated_assessment_components",
+                    "/db/application-migration/V008__add_generated_assessment_components.sql"
             )
     );
 
@@ -164,11 +169,8 @@ public final class ApplicationDatabaseMigrationRunner {
     private static void apply(Connection connection, LoadedMigration migration)
             throws SQLException {
         try (Statement statement = connection.createStatement()) {
-            for (String sql : migration.sql().split(";", -1)) {
-                if (!sql.isBlank()) {
-                    statement.execute(sql.strip());
-                }
-            }
+            // Pinned SQLite JDBC executes the full script, preserving trigger bodies and quoted semicolons.
+            statement.executeUpdate(migration.sql());
         }
         try (PreparedStatement statement = connection.prepareStatement(
                 "INSERT INTO " + MIGRATION_TABLE

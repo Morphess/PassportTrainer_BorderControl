@@ -81,6 +81,11 @@
                             <TextField fx:id="passThresholdField" maxWidth="110.0"
                                        promptText="%assessmentBuilder.editor.optional" />
                         </HBox>
+                        <HBox alignment="CENTER_LEFT" spacing="12.0">
+                            <CheckBox fx:id="hybridCheckBox" text="%assessmentBuilder.editor.hybrid" />
+                            <Label styleClass="support-label" text="%assessmentBuilder.editor.generatedCount" />
+                            <TextField fx:id="generatedCountField" maxWidth="110.0" />
+                        </HBox>
                     </VBox>
                     <VBox spacing="10.0" styleClass="content-panel">
                         <Label styleClass="section-title"

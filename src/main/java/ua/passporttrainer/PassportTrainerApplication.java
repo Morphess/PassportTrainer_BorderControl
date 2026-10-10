@@ -26,6 +26,8 @@ import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.runtime.ApplicationLocations;
 import ua.passporttrainer.service.GeneratedQuestionSetProvider;
 import ua.passporttrainer.service.AuthoredQuestionSetProvider;
+import ua.passporttrainer.service.GeneratedComponentPreflight;
+import ua.passporttrainer.service.HybridQuestionSetProvider;
 import ua.passporttrainer.service.RoutingQuestionSetProvider;
 import ua.passporttrainer.service.QuizSessionCoordinator;
 import ua.passporttrainer.service.QuizSessionLifecycleService;
@@ -43,25 +45,25 @@ public final class PassportTrainerApplication extends Application {
         ApplicationControllerFactory controllerFactory;
         View initialView = View.START;
         try {
-            ApplicationDatabaseContext applicationDatabaseContext =
-                    ApplicationDatabaseContext.open(
-                            locations.applicationDatabasePath(),
-                            locations.managedMediaRoot()
-                    );
             CatalogueApplicationContext catalogueContext =
                     CatalogueApplicationContext.openReadOnly(locations.cataloguePath());
+            GeneratedQuestionSetProvider generatedProvider =
+                    new GeneratedQuestionSetProvider(catalogueContext.quizGenerationService());
+            ApplicationDatabaseContext applicationDatabaseContext =
+                    ApplicationDatabaseContext.open(
+                            locations.applicationDatabasePath(), locations.managedMediaRoot(),
+                            GeneratedComponentPreflight.using(generatedProvider));
+            AuthoredQuestionSetProvider authoredProvider = new AuthoredQuestionSetProvider(
+                    applicationDatabaseContext.publishedAssessmentQueryService(),
+                    applicationDatabaseContext.mediaRepository(),
+                    applicationDatabaseContext.managedMediaResolver(), imageLocator);
             Clock sessionClock = Clock.systemUTC();
             AtomicLong sessionIds = new AtomicLong(System.currentTimeMillis());
             SplittableRandom sessionSeeds = new SplittableRandom();
             QuizSessionCoordinator sessionCoordinator = new QuizSessionCoordinator(
-                    new RoutingQuestionSetProvider(
-                            new GeneratedQuestionSetProvider(catalogueContext.quizGenerationService()),
-                            new AuthoredQuestionSetProvider(
-                                    applicationDatabaseContext.publishedAssessmentQueryService(),
-                                    applicationDatabaseContext.mediaRepository(),
-                                    applicationDatabaseContext.managedMediaResolver(), imageLocator
-                            )
-                    ),
+                    new RoutingQuestionSetProvider(generatedProvider, authoredProvider,
+                            new HybridQuestionSetProvider(applicationDatabaseContext.publishedAssessmentQueryService(),
+                                    authoredProvider, generatedProvider)),
                     new QuizSessionLifecycleService(sessionClock),
                     () -> applicationDatabaseContext.currentUserSession().currentUserIdOr(
                             QuizSessionCoordinator.ANONYMOUS_USER_ID

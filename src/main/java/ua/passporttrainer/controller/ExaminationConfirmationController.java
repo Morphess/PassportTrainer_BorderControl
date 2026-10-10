@@ -13,7 +13,6 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.VBox;
 import ua.passporttrainer.model.AssessmentVersion;
-import ua.passporttrainer.model.PublishedAssessmentExecutionDefinition;
 import ua.passporttrainer.model.QuizExecutionConfiguration;
 import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.navigation.NavigationService;
@@ -118,7 +117,7 @@ public final class ExaminationConfirmationController {
             setVisible(policySummaryLabel, false);
             return;
         }
-        questionCountLabel.setText(selected == null ? "—" : Integer.toString(selected.questionCount()));
+        questionCountLabel.setText(selected == null ? "—" : Integer.toString(selected.totalQuestionCount()));
         setVisible(selectedAssessmentLabel, selected != null);
         setVisible(selectedDescriptionLabel, selected != null && selected.description().isPresent());
         setVisible(policySummaryLabel, selected != null);
@@ -133,7 +132,7 @@ public final class ExaminationConfirmationController {
 
     private String publicationLabel(AssessmentVersion version) {
         return MessageFormat.format(resources.getString("examination.authored.item"),
-                version.title(), version.versionNumber(), version.questionCount(), policyLabel(version));
+                version.title(), version.versionNumber(), version.totalQuestionCount(), policyLabel(version));
     }
 
     private String policyLabel(AssessmentVersion version) {
@@ -144,7 +143,7 @@ public final class ExaminationConfirmationController {
                 ? MessageFormat.format(resources.getString("examination.authored.threshold"),
                         version.passThresholdPercent().getAsInt())
                 : resources.getString("examination.authored.noThreshold");
-        return duration + " · " + threshold;
+        return resources.getString("examination.source." + version.source().name()) + " · " + duration + " · " + threshold;
     }
 
     @FXML
@@ -158,7 +157,7 @@ public final class ExaminationConfirmationController {
                     return;
                 }
                 configuration = new QuizExecutionConfiguration(QuizMode.EXAMINATION,
-                        new PublishedAssessmentExecutionDefinition(selected.assessmentId(), selected.versionId()));
+                        selected.executionDefinition());
             } else {
                 configuration = QuizExecutionConfiguration.generated(configurationFactory.create());
             }

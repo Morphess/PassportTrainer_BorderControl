@@ -40,11 +40,11 @@ public record QuestionSetExecutionDescriptor(
         if (source != AssessmentSource.GENERATED && assessmentProvenance.isEmpty()) {
             throw new IllegalArgumentException("Authored/hybrid execution requires publication provenance");
         }
-        if (source == AssessmentSource.AUTHORED && questionVersionMapping.isEmpty()) {
-            throw new IllegalArgumentException("Authored execution requires question origins");
+        if (source != AssessmentSource.GENERATED && questionVersionMapping.isEmpty()) {
+            throw new IllegalArgumentException("Authored/hybrid execution requires question origins");
         }
-        if (source == AssessmentSource.AUTHORED && publishedAssessmentDetails.isEmpty()) {
-            throw new IllegalArgumentException("Authored execution requires immutable publication details");
+        if (source != AssessmentSource.GENERATED && publishedAssessmentDetails.isEmpty()) {
+            throw new IllegalArgumentException("Authored/hybrid execution requires immutable publication details");
         }
         if (questionVersionMapping.size() > 1
                 && new HashSet<>(questionVersionMapping.values()).size() != questionVersionMapping.size()) {
@@ -65,5 +65,14 @@ public record QuestionSetExecutionDescriptor(
                 AssessmentExecutionPolicies.fromVersion(version), questionVersionMapping,
                 Optional.of(new PublishedAssessmentDetails(version.title(), version.versionNumber()))
         );
+    }
+
+    /** Hybrid maps authored final IDs; a known runtime ID absent from this map has generated origin. */
+    public static QuestionSetExecutionDescriptor hybrid(AssessmentVersion version, Map<Long, String> origins) {
+        return new QuestionSetExecutionDescriptor(
+                AssessmentSource.HYBRID,
+                Optional.of(new AssessmentProvenance(version.assessmentId(), version.versionId())),
+                AssessmentExecutionPolicies.fromVersion(version), origins,
+                Optional.of(new PublishedAssessmentDetails(version.title(), version.versionNumber())));
     }
 }

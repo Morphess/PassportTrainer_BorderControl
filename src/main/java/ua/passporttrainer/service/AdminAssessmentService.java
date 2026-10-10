@@ -20,6 +20,7 @@ import ua.passporttrainer.model.AssessmentDraftDefinition;
 import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AssessmentVersion;
+import ua.passporttrainer.model.GeneratedComponentDefinition;
 import ua.passporttrainer.model.MediaMetadata;
 import ua.passporttrainer.model.MediaReferenceType;
 import ua.passporttrainer.model.Question;
@@ -51,6 +52,7 @@ public final class AdminAssessmentService {
     private final QuestionVersionRepository questionVersionRepository;
     private final MediaRepository mediaRepository;
     private final ManagedMediaResolver mediaResolver;
+    private final GeneratedComponentPreflight generatedPreflight;
     private final Clock clock;
     private final Supplier<String> idSupplier;
 
@@ -62,7 +64,8 @@ public final class AdminAssessmentService {
             MediaRepository mediaRepository,
             ManagedMediaResolver mediaResolver,
             Clock clock,
-            Supplier<String> idSupplier
+            Supplier<String> idSupplier,
+            GeneratedComponentPreflight generatedPreflight
     ) {
         this.authorizationService = Objects.requireNonNull(
                 authorizationService, "authorizationService"
@@ -78,6 +81,7 @@ public final class AdminAssessmentService {
         );
         this.mediaRepository = Objects.requireNonNull(mediaRepository, "mediaRepository");
         this.mediaResolver = Objects.requireNonNull(mediaResolver, "mediaResolver");
+        this.generatedPreflight = Objects.requireNonNull(generatedPreflight, "generatedPreflight");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.idSupplier = Objects.requireNonNull(idSupplier, "idSupplier");
     }
@@ -113,7 +117,8 @@ public final class AdminAssessmentService {
                 administrator.id(),
                 now,
                 administrator.id(),
-                now
+                now,
+                Optional.empty()
         );
         return assessmentRepository.createDraft(
                 new AssessmentDraftDefinition(assessment, draft)
@@ -284,6 +289,24 @@ public final class AdminAssessmentService {
         return assessmentRepository.findDraftByAssessmentId(assessmentId);
     }
 
+    public AssessmentDraftDefinition configureGeneratedComponent(
+            String assessmentId, Optional<GeneratedComponentDefinition> generatedComponent
+    ) {
+        AuthenticatedUser administrator = authorizationService.requireAdmin();
+        Objects.requireNonNull(generatedComponent, "generatedComponent");
+        AssessmentDraftDefinition current = requireDraft(assessmentId);
+        Instant now = timestampNotBefore(current.assessment().updatedAt(), current.draft().updatedAt());
+        AssessmentDraft previous = current.draft();
+        AssessmentDraft updated = new AssessmentDraft(
+                previous.assessmentId(), previous.versionNumber(), previous.questionVersionIds(),
+                previous.orderingPolicy(), previous.randomizeOptions(), previous.duration(),
+                previous.passThresholdPercent(), previous.createdBy(), previous.createdAt(),
+                administrator.id(), now, generatedComponent
+        );
+        return assessmentRepository.updateDraft(current,
+                new AssessmentDraftDefinition(withUpdatedAt(current.assessment(), now), updated));
+    }
+
     public AssessmentVersion publish(String assessmentId) {
         AuthenticatedUser administrator = authorizationService.requireAdmin();
         AssessmentDraftDefinition draftDefinition = requireDraft(assessmentId);
@@ -308,7 +331,8 @@ public final class AdminAssessmentService {
                 draftDefinition.draft().createdBy(),
                 draftDefinition.draft().createdAt(),
                 administrator.id(),
-                publishedAt
+                publishedAt,
+                draftDefinition.draft().generatedComponent()
         );
         AssessmentDefinition publishedAssessment = new AssessmentDefinition(
                 draftDefinition.assessment().assessmentId(),
@@ -361,7 +385,8 @@ public final class AdminAssessmentService {
                 administrator.id(),
                 now,
                 administrator.id(),
-                now
+                now,
+                latest.generatedComponent()
         );
         return assessmentRepository.createNextDraft(
                 published,
@@ -454,7 +479,8 @@ public final class AdminAssessmentService {
                 previous.createdBy(),
                 previous.createdAt(),
                 updatedBy,
-                updatedAt
+                updatedAt,
+                previous.generatedComponent()
         );
         return assessmentRepository.updateDraft(
                 current,
@@ -498,6 +524,7 @@ public final class AdminAssessmentService {
                 validateMedia(option.mediaId(), version.versionId() + "/" + option.optionId());
             }
         }
+        draft.generatedComponent().ifPresent(generatedPreflight::validate);
     }
 
     private void validateMedia(Optional<String> mediaId, String owner) {

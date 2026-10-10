@@ -66,8 +66,20 @@ public final class AuthoredQuestionSetProvider implements QuestionSetProvider {
             AssessmentVersion version = assessments.resolveLaunchableVersion(
                     published.assessmentId(), published.versionId()
             );
+            if (version.generatedComponent().isPresent()) {
+                throw new QuestionSetProvisionException(UNSUPPORTED_SOURCE, "Hybrid publication requires the Hybrid provider");
+            }
+            return provideComponent(request, version, true);
+        } catch (RepositoryAccessException failure) {
+            throw new QuestionSetProvisionException(REPOSITORY_FAILURE, "Published content could not be read", failure);
+        }
+    }
+
+    /** Hybrid keeps persisted authored order and reuses the same media/content/option projection. */
+    QuestionSet provideComponent(QuestionSetRequest request, AssessmentVersion version, boolean orderQuestions) {
+        try {
             List<QuestionVersion> ordered = assessments.loadQuestionVersions(version);
-            if (version.orderingPolicy() == AssessmentOrderingPolicy.SEEDED_RANDOM) {
+            if (orderQuestions && version.orderingPolicy() == AssessmentOrderingPolicy.SEEDED_RANDOM) {
                 ordered = new ArrayList<>(ordered);
                 AuthoredOrdering.shuffle(ordered, AuthoredOrdering.seed(
                         request.randomSeed(), AuthoredOrdering.QUESTIONS, version.versionId()

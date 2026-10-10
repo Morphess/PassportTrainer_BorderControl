@@ -24,6 +24,7 @@ import ua.passporttrainer.model.AssessmentDraftDefinition;
 import ua.passporttrainer.model.AssessmentOrderingPolicy;
 import ua.passporttrainer.model.AssessmentState;
 import ua.passporttrainer.model.AssessmentVersion;
+import ua.passporttrainer.model.GeneratedComponentDefinition;
 import ua.passporttrainer.model.QuestionVersion;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.presentation.AssessmentQuestionPresentation;
@@ -68,6 +69,10 @@ public final class AssessmentBuilderController {
     private TextField durationField;
     @FXML
     private TextField passThresholdField;
+    @FXML
+    private CheckBox hybridCheckBox;
+    @FXML
+    private TextField generatedCountField;
     @FXML
     private ListView<AssessmentQuestionPresentation> availableQuestionsList;
     @FXML
@@ -131,6 +136,11 @@ public final class AssessmentBuilderController {
         passThresholdField.textProperty().addListener(
                 (observable, previous, current) -> updatePreview()
         );
+        hybridCheckBox.selectedProperty().addListener((observable, previous, current) -> {
+            generatedCountField.setDisable(readOnly || !current);
+            updatePreview();
+        });
+        generatedCountField.textProperty().addListener((observable, previous, current) -> updatePreview());
         updateReadOnlyState(false);
         updatePreview();
     }
@@ -259,6 +269,9 @@ public final class AssessmentBuilderController {
             return false;
         }
         try {
+            Optional<GeneratedComponentDefinition> generated = hybridCheckBox.isSelected()
+                    ? Optional.of(GeneratedComponentDefinition.global(Integer.parseInt(generatedCountField.getText().trim())))
+                    : Optional.empty();
             Optional<String> description = optionalText(descriptionField.getText());
             if (assessmentId == null) {
                 AssessmentDraftDefinition created = assessmentService.createDraftAssessment(
@@ -279,6 +292,7 @@ public final class AssessmentBuilderController {
                     parseDuration(),
                     parsePassThreshold()
             );
+            assessmentService.configureGeneratedComponent(assessmentId, generated);
             loadDraft();
             showStatus("assessmentBuilder.save.success", false);
             changedCallback.run();
@@ -384,7 +398,7 @@ public final class AssessmentBuilderController {
         }
         AssessmentDraftDefinition draft = assessmentService.previewDraftDefinition(assessmentId);
         if (!actionConfirmation.confirmPublish(
-                draft.assessment().title(), draft.draft().questionVersionIds().size()
+                draft.assessment().title(), draft.draft().totalQuestionCount()
         )) {
             showStatus("assessmentBuilder.publish.cancelled", false);
             return;
@@ -462,6 +476,7 @@ public final class AssessmentBuilderController {
                             )
                             : ""
             );
+            showGeneratedComponent(definition.draft().generatedComponent());
             showSelectedQuestions(definition.draft().questionVersionIds());
             updateReadOnlyState(false);
             refreshAvailableQuestions();
@@ -499,6 +514,7 @@ public final class AssessmentBuilderController {
                         ? Integer.toString(version.passThresholdPercent().getAsInt())
                         : ""
         );
+        showGeneratedComponent(version.generatedComponent());
         showSelectedQuestions(version.questionVersionIds());
         availableQuestionsList.getItems().clear();
         updateReadOnlyState(true);
@@ -506,6 +522,11 @@ public final class AssessmentBuilderController {
         newDraftButton.setManaged(assessment.state() == AssessmentState.PUBLISHED);
         newDraftButton.setDisable(assessment.state() != AssessmentState.PUBLISHED);
         updatePreview();
+    }
+
+    private void showGeneratedComponent(Optional<GeneratedComponentDefinition> component) {
+        hybridCheckBox.setSelected(component.isPresent());
+        generatedCountField.setText(component.map(value -> Integer.toString(value.questionCount())).orElse(""));
     }
 
     private void showSelectedQuestions(List<String> versionIds) {
@@ -545,6 +566,8 @@ public final class AssessmentBuilderController {
         randomizeOptionsCheckBox.setDisable(readOnly);
         durationField.setEditable(!readOnly);
         passThresholdField.setEditable(!readOnly);
+        hybridCheckBox.setDisable(readOnly);
+        generatedCountField.setDisable(readOnly || !hybridCheckBox.isSelected());
         saveButton.setDisable(readOnly);
         addQuestionButton.setDisable(readOnly);
         removeQuestionButton.setDisable(readOnly);
@@ -588,7 +611,9 @@ public final class AssessmentBuilderController {
                 passThresholdField.getText().isBlank()
                         ? resources.getString("assessmentBuilder.policy.none")
                         : passThresholdField.getText().trim()
-        ));
+        ) + " " + (hybridCheckBox.isSelected()
+                ? MessageFormat.format(resources.getString("assessmentBuilder.preview.hybrid"), generatedCountField.getText().trim())
+                : resources.getString("assessmentBuilder.preview.authored")));
     }
 
     private Optional<Duration> parseDuration() {
@@ -652,6 +677,8 @@ public final class AssessmentBuilderController {
                 "randomizeOptionsCheckBox was not injected");
         Objects.requireNonNull(durationField, "durationField was not injected");
         Objects.requireNonNull(passThresholdField, "passThresholdField was not injected");
+        Objects.requireNonNull(hybridCheckBox, "hybridCheckBox was not injected");
+        Objects.requireNonNull(generatedCountField, "generatedCountField was not injected");
         Objects.requireNonNull(availableQuestionsList,
                 "availableQuestionsList was not injected");
         Objects.requireNonNull(selectedQuestionsList,

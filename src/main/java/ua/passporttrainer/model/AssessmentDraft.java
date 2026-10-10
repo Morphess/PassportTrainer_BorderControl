@@ -21,7 +21,8 @@ public record AssessmentDraft(
         long createdBy,
         Instant createdAt,
         long updatedBy,
-        Instant updatedAt
+        Instant updatedAt,
+        Optional<GeneratedComponentDefinition> generatedComponent
 ) {
     public AssessmentDraft {
         assessmentId = requireText(assessmentId, "assessmentId");
@@ -32,6 +33,11 @@ public record AssessmentDraft(
         orderingPolicy = Objects.requireNonNull(orderingPolicy, "orderingPolicy");
         duration = validateDuration(duration);
         passThresholdPercent = validatePassThreshold(passThresholdPercent);
+        generatedComponent = Objects.requireNonNull(generatedComponent, "generatedComponent");
+        if (generatedComponent.isPresent()
+                && (long) questionVersionIds.size() + generatedComponent.orElseThrow().questionCount() > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Total question count exceeds the supported range");
+        }
         requirePositive(createdBy, "createdBy");
         createdAt = Objects.requireNonNull(createdAt, "createdAt");
         requirePositive(updatedBy, "updatedBy");
@@ -39,6 +45,15 @@ public record AssessmentDraft(
         if (updatedAt.isBefore(createdAt)) {
             throw new IllegalArgumentException("updatedAt must not precede createdAt");
         }
+    }
+
+    public AssessmentSource source() {
+        return generatedComponent.isPresent() ? AssessmentSource.HYBRID : AssessmentSource.AUTHORED;
+    }
+
+    public int totalQuestionCount() {
+        return questionVersionIds.size()
+                + (generatedComponent.isPresent() ? generatedComponent.orElseThrow().questionCount() : 0);
     }
 
     private static List<String> validateQuestionVersionIds(List<String> values) {

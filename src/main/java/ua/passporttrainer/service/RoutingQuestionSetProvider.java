@@ -8,10 +8,12 @@ import ua.passporttrainer.model.QuestionSetRequest;
 public final class RoutingQuestionSetProvider implements QuestionSetProvider {
     private final QuestionSetProvider generated;
     private final QuestionSetProvider authored;
+    private final QuestionSetProvider hybrid;
 
-    public RoutingQuestionSetProvider(QuestionSetProvider generated, QuestionSetProvider authored) {
+    public RoutingQuestionSetProvider(QuestionSetProvider generated, QuestionSetProvider authored, QuestionSetProvider hybrid) {
         this.generated = Objects.requireNonNull(generated, "generated");
         this.authored = Objects.requireNonNull(authored, "authored");
+        this.hybrid = Objects.requireNonNull(hybrid, "hybrid");
     }
 
     @Override
@@ -20,10 +22,7 @@ public final class RoutingQuestionSetProvider implements QuestionSetProvider {
         return switch (request.executionDefinition().source()) {
             case GENERATED -> generated.provide(request);
             case AUTHORED -> authored.provide(request);
-            case HYBRID -> throw new QuestionSetProvisionException(
-                    QuestionSetProvisionException.Reason.UNSUPPORTED_SOURCE,
-                    "Hybrid execution is not supported"
-            );
+            case HYBRID -> hybrid.provide(request);
         };
     }
 }

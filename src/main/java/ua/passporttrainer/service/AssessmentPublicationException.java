@@ -14,7 +14,9 @@ public final class AssessmentPublicationException extends IllegalStateException 
         MISSING_MEDIA,
         ARCHIVED_MEDIA,
         UNRESOLVABLE_MEDIA,
-        UNSUPPORTED_CATALOGUE_MEDIA
+        UNSUPPORTED_CATALOGUE_MEDIA,
+        GENERATED_COMPONENT_UNAVAILABLE,
+        GENERATED_COMPONENT_FAILED
     }
 
     private final Reason reason;

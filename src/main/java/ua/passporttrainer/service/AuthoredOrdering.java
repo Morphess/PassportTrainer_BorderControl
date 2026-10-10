@@ -13,11 +13,18 @@ final class AuthoredOrdering {
     private AuthoredOrdering() { }
 
     static long seed(long root, long namespace, String identity) {
+        return mix(root ^ namespace ^ identityHash(identity));
+    }
+
+    static long identityHash(String identity) {
         long hash = 0xcbf29ce484222325L;
         for (byte value : identity.getBytes(StandardCharsets.UTF_8)) {
             hash = (hash ^ (value & 0xffL)) * 0x100000001b3L;
         }
-        long mixed = root ^ namespace ^ hash;
+        return hash;
+    }
+
+    static long mix(long mixed) {
         mixed = (mixed ^ (mixed >>> 30)) * 0xbf58476d1ce4e5b9L;
         mixed = (mixed ^ (mixed >>> 27)) * 0x94d049bb133111ebL;
         return mixed ^ (mixed >>> 31);

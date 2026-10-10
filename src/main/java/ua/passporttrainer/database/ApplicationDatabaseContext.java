@@ -36,6 +36,7 @@ import ua.passporttrainer.service.AuthenticationService;
 import ua.passporttrainer.service.AuthorizationService;
 import ua.passporttrainer.service.CurrentUserResultsService;
 import ua.passporttrainer.service.ExamResultService;
+import ua.passporttrainer.service.GeneratedComponentPreflight;
 import ua.passporttrainer.service.PublishedAssessmentQueryService;
 import ua.passporttrainer.service.QuestionValidationService;
 import ua.passporttrainer.service.StatisticsService;
@@ -77,7 +78,8 @@ public final class ApplicationDatabaseContext {
             ManagedMediaStorage managedMediaStorage,
             PasswordHasher passwordHasher,
             Clock clock,
-            Supplier<String> idSupplier
+            Supplier<String> idSupplier,
+            GeneratedComponentPreflight generatedPreflight
     ) {
         this.resultRepository = Objects.requireNonNull(
                 resultRepository, "resultRepository"
@@ -122,7 +124,7 @@ public final class ApplicationDatabaseContext {
         adminAssessmentService = new AdminAssessmentService(
                 authorizationService, assessmentRepository, questionRepository,
                 questionVersionRepository, mediaRepository, managedMediaResolver,
-                clock, idSupplier
+                clock, idSupplier, generatedPreflight
         );
         adminMediaService = new AdminMediaService(
                 authorizationService, mediaRepository, managedMediaStorage,
@@ -143,6 +145,13 @@ public final class ApplicationDatabaseContext {
 
     public static ApplicationDatabaseContext open(Path databasePath, Path managedMediaRoot)
             throws IOException, SQLException {
+        return open(databasePath, managedMediaRoot, GeneratedComponentPreflight.unavailable());
+    }
+
+    public static ApplicationDatabaseContext open(
+            Path databasePath, Path managedMediaRoot, GeneratedComponentPreflight generatedPreflight
+    ) throws IOException, SQLException {
+        Objects.requireNonNull(generatedPreflight, "generatedPreflight");
         Path normalizedPath = Objects.requireNonNull(databasePath, "databasePath")
                 .toAbsolutePath()
                 .normalize();
@@ -163,7 +172,8 @@ public final class ApplicationDatabaseContext {
                 new ManagedMediaStorage(normalizedMediaRoot),
                 new Argon2PasswordHasher(),
                 Clock.systemUTC(),
-                () -> UUID.randomUUID().toString()
+                () -> UUID.randomUUID().toString(),
+                generatedPreflight
         );
     }
 

@@ -179,10 +179,18 @@ class SQLiteAdminRepositoryTest {
         AssessmentDraftDefinition assessmentDraft = new AssessmentDraftDefinition(
                 assessment,
                 new AssessmentDraft(
-                        assessment.assessmentId(), 1, List.of(),
-                        AssessmentOrderingPolicy.FIXED, false, Optional.empty(),
-                        OptionalInt.empty(), administrator.id(), NOW,
-                        administrator.id(), NOW
+                        assessment.assessmentId(),
+                        1,
+                        List.of(),
+                        AssessmentOrderingPolicy.FIXED,
+                        false,
+                        Optional.empty(),
+                        OptionalInt.empty(),
+                        administrator.id(),
+                        NOW,
+                        administrator.id(),
+                        NOW,
+                        Optional.empty()
                 )
         );
 

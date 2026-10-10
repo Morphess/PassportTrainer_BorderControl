@@ -10,6 +10,7 @@ import java.util.function.LongSupplier;
 
 import ua.passporttrainer.model.GeneratedExecutionDefinition;
 import ua.passporttrainer.model.PublishedAssessmentExecutionDefinition;
+import ua.passporttrainer.model.HybridAssessmentExecutionDefinition;
 import ua.passporttrainer.model.QuestionSetExecutionDescriptor;
 import ua.passporttrainer.model.QuestionSetRequest;
 import ua.passporttrainer.model.QuizExecutionConfiguration;
@@ -341,11 +342,16 @@ public final class QuizSessionCoordinator {
             throw new IllegalStateException("Question provider returned an incompatible set");
         }
         if (request.executionDefinition() instanceof PublishedAssessmentExecutionDefinition published) {
-            var provenance = descriptor.assessmentProvenance().orElseThrow();
-            if (!provenance.assessmentId().equals(published.assessmentId())
-                    || !provenance.versionId().equals(published.versionId())) {
-                throw new IllegalStateException("Question provider returned a different publication");
-            }
+            validatePublication(descriptor, published.assessmentId(), published.versionId());
+        } else if (request.executionDefinition() instanceof HybridAssessmentExecutionDefinition hybrid) {
+            validatePublication(descriptor, hybrid.assessmentId(), hybrid.versionId());
+        }
+    }
+
+    private static void validatePublication(QuestionSetExecutionDescriptor descriptor, String assessmentId, String versionId) {
+        var provenance = descriptor.assessmentProvenance().orElseThrow();
+        if (!provenance.assessmentId().equals(assessmentId) || !provenance.versionId().equals(versionId)) {
+            throw new IllegalStateException("Question provider returned a different publication");
         }
     }
 }

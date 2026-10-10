@@ -31,6 +31,17 @@ public record QuestionSet(
                 && !questionIds.equals(executionDescriptor.questionVersionMapping().keySet())) {
             throw new IllegalArgumentException("Authored origins must cover every runtime question");
         }
+        if (executionDescriptor.source() == AssessmentSource.HYBRID) {
+            var origins = executionDescriptor.questionVersionMapping();
+            if (origins.size() >= questions.size()) {
+                throw new IllegalArgumentException("Hybrid execution requires both authored and generated questions");
+            }
+            for (QuizQuestion question : questions) {
+                if ((question.type() == QuizQuestionType.AUTHORED_MULTIPLE_CHOICE) != origins.containsKey(question.id())) {
+                    throw new IllegalArgumentException("Hybrid origins must exactly identify authored runtime questions");
+                }
+            }
+        }
     }
 
     public static QuestionSet generated(List<QuizQuestion> questions) {

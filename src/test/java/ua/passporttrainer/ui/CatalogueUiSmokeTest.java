@@ -266,6 +266,140 @@ class CatalogueUiSmokeTest {
     }
 
     @Test
+    void administratorPublishesHybridThenGuestCompletesSharedExaminationAndGeneratedStillLaunches() throws Exception {
+        Path root = temporaryDirectory.resolve("hybrid-vertical");
+        Files.createDirectories(root);
+        CatalogueTestSupport.importCatalogue(root.resolve("catalogue.sqlite"));
+        var catalogue = CatalogueApplicationContext.openReadOnly(root.resolve("catalogue.sqlite"));
+        var generated = new GeneratedQuestionSetProvider(catalogue.quizGenerationService());
+        var application = AuthoredRuntimeTestSupport.open(root,
+                ua.passporttrainer.service.GeneratedComponentPreflight.using(generated));
+        var questions = AuthoredRuntimeTestSupport.questions(application, 2);
+        var authoredPublication = AuthoredRuntimeTestSupport.publish(application, List.of(questions.getFirst()));
+        var locator = new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів"));
+        var authored = new AuthoredQuestionSetProvider(application.publishedAssessmentQueryService(),
+                application.mediaRepository(), application.managedMediaResolver(), locator);
+        var hybrid = new ua.passporttrainer.service.HybridQuestionSetProvider(
+                application.publishedAssessmentQueryService(), authored, generated);
+        var coordinator = new QuizSessionCoordinator(new RoutingQuestionSetProvider(generated, authored, hybrid),
+                new QuizSessionLifecycleService(new MutableClock(Instant.parse("2030-01-01T00:00:00Z"))),
+                () -> application.currentUserSession().currentUserIdOr(0), () -> 1800, () -> 91);
+        AtomicReference<Stage> stageReference = new AtomicReference<>();
+        AtomicReference<ua.passporttrainer.model.AssessmentVersion> publicationReference = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Stage stage = new Stage();
+                stageReference.set(stage);
+                var factory = ApplicationControllerFactory.available(catalogue, coordinator,
+                        application.examResultService(), application.accountSessionService(),
+                        application.currentUserResultsService(), application.publishedAssessmentQueryService(),
+                        Optional.empty(), Optional.of(new AdminAssessmentUiDependencies(
+                                application.adminAssessmentService(), alwaysConfirmAssessments())),
+                        locator, mode -> true, RESOURCES);
+                var navigation = new NavigationService(stage, RESOURCES, factory);
+                navigation.show(View.START);
+                stage.setWidth(1100); stage.setHeight(800); stage.show();
+                control(stage.getScene().getRoot(), "#assessmentBuilderButton", Button.class).fire();
+                control(stage.getScene().getRoot(), "#createAssessmentButton", Button.class).fire();
+                Parent builder = stage.getScene().getRoot();
+                builder.applyCss();
+                builder.layout();
+                control(builder, "#titleField", TextField.class).setText("Hybrid vertical assessment");
+                control(builder, "#hybridCheckBox", CheckBox.class).fire();
+                control(builder, "#generatedCountField", TextField.class).setText("3");
+                control(builder, "#durationField", TextField.class).setText("1");
+                control(builder, "#passThresholdField", TextField.class).setText("100");
+                control(builder, "#saveButton", Button.class).fire();
+                ListView<?> available = control(builder, "#availableQuestionsList", ListView.class);
+                available.getSelectionModel().selectFirst();
+                control(builder, "#addQuestionButton", Button.class).fire();
+                available.getSelectionModel().selectFirst();
+                control(builder, "#addQuestionButton", Button.class).fire();
+                control(builder, "#generatedCountField", TextField.class).setText("1000000");
+                control(builder, "#publishButton", Button.class).fire();
+                assertEquals(RESOURCES.getString("assessmentBuilder.preflight.GENERATED_COMPONENT_FAILED"),
+                        control(builder, "#statusLabel", Label.class).getText());
+                assertEquals(List.of(authoredPublication), application.publishedAssessmentQueryService().listLaunchableAssessments());
+                control(builder, "#generatedCountField", TextField.class).setText("3");
+                control(builder, "#publishButton", Button.class).fire();
+                var publication = application.publishedAssessmentQueryService().listLaunchableAssessments().stream()
+                        .filter(version -> version.source() == ua.passporttrainer.model.AssessmentSource.HYBRID)
+                        .findFirst().orElseThrow();
+                publicationReference.set(publication);
+                assertEquals(5, publication.totalQuestionCount());
+                assertEquals(3, publication.generatedComponent().orElseThrow().questionCount());
+                assertTrue(control(builder, "#hybridCheckBox", CheckBox.class).isDisabled());
+                assertTrue(control(builder, "#generatedCountField", TextField.class).isDisabled());
+                control(builder, "#newDraftButton", Button.class).fire();
+                control(builder, "#generatedCountField", TextField.class).setText("2");
+                control(builder, "#saveButton", Button.class).fire();
+                assertEquals(publication, application.publishedAssessmentQueryService()
+                        .resolveLatestLaunchableVersion(publication.assessmentId()));
+                application.currentUserSession().logout();
+                navigation.show(View.START);
+                assertFalse(control(stage.getScene().getRoot(), "#assessmentBuilderButton", Button.class).isVisible());
+                control(stage.getScene().getRoot(), "#modeSelectionButton", Button.class).fire();
+                control(stage.getScene().getRoot(), "#examinationButton", Button.class).fire();
+                Parent entry = stage.getScene().getRoot();
+                assertTrue(control(entry, "#generatedSourceButton", RadioButton.class).isSelected());
+                assertEquals("10", control(entry, "#questionCountLabel", Label.class).getText());
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                ListView<?> publications = control(entry, "#publishedAssessmentList", ListView.class);
+                assertTrue(publications.getItems().contains(authoredPublication));
+                publications.getSelectionModel().select(publications.getItems().indexOf(publication));
+                assertEquals("5", control(entry, "#questionCountLabel", Label.class).getText());
+                assertTrue(control(entry, "#policySummaryLabel", Label.class).getText()
+                        .contains(RESOURCES.getString("examination.source.HYBRID")));
+                control(entry, "#startExaminationButton", Button.class).fire();
+                assertEquals(5, coordinator.session().orElseThrow().questions().size());
+                assertEquals(2, coordinator.executionDescriptor().orElseThrow().questionVersionMapping().size());
+            });
+            for (int index = 0; index < 5; index++) {
+                onFxThread(() -> {
+                    Parent question = stageReference.get().getScene().getRoot();
+                    question.applyCss();
+                    question.layout();
+                    assertTrue(control(question, "#remainingTimeLabel", Label.class).isVisible());
+                    selectQuestionOption(question, coordinator.currentQuestion().correctAnswerId());
+                });
+                // Native generated images settle asynchronously; do not fire disabled actions.
+                awaitFxCondition(() -> !control(stageReference.get().getScene().getRoot(),
+                        "#submitButton", Button.class).isDisabled());
+                onFxThread(() -> {
+                    Parent question = stageReference.get().getScene().getRoot();
+                    control(question, "#submitButton", Button.class).fire();
+                    assertFalse(control(question, "#feedbackLabel", Label.class).isVisible());
+                    control(question, "#nextButton", Button.class).fire();
+                });
+            }
+            onFxThread(() -> {
+                Stage stage = stageReference.get();
+                var publication = publicationReference.get();
+                Parent result = stage.getScene().getRoot();
+                assertEquals("5", control(result, "#correctCountLabel", Label.class).getText());
+                assertEquals(RESOURCES.getString("examination.result.passed"),
+                        control(result, "#passOutcomeLabel", Label.class).getText());
+                var saved = application.resultRepository().findById(1800).orElseThrow();
+                assertEquals(ua.passporttrainer.model.AssessmentSource.HYBRID, saved.assessmentSource());
+                assertEquals(publication.versionId(), saved.assessmentProvenance().orElseThrow().versionId());
+                assertNull(saved.userId());
+                control(result, "#newExaminationButton", Button.class).fire();
+                Parent generatedEntry = stage.getScene().getRoot();
+                control(generatedEntry, "#generatedSourceButton", RadioButton.class).fire();
+                control(generatedEntry, "#startExaminationButton", Button.class).fire();
+                assertEquals(10, coordinator.session().orElseThrow().questions().size());
+                assertEquals(ua.passporttrainer.model.AssessmentSource.GENERATED,
+                        coordinator.executionDescriptor().orElseThrow().source());
+                assertTrue(coordinator.deadline().isEmpty());
+            });
+        } finally {
+            onFxThread(() -> {
+                if (stageReference.get() != null) stageReference.get().close();
+            });
+        }
+    }
+
+    @Test
     void anonymousTimedAuthoredExaminationKeepsDeadlineAcrossViewRefreshAndPersistsTimeout() throws Exception {
         Path root = temporaryDirectory.resolve("timed-authored-examination");
         var application = AuthoredRuntimeTestSupport.open(root);
@@ -462,13 +596,12 @@ class CatalogueUiSmokeTest {
         CatalogueTestSupport.importCatalogue(cataloguePath);
         var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
         var locator = new FileSystemPassportImageLocator(fixtureRoot);
-        var provider = new ua.passporttrainer.service.RoutingQuestionSetProvider(
-                new GeneratedQuestionSetProvider(catalogue.quizGenerationService()),
-                new ua.passporttrainer.service.AuthoredQuestionSetProvider(
-                        application.publishedAssessmentQueryService(), application.mediaRepository(),
-                        application.managedMediaResolver(), locator
-                )
-        );
+        var generatedProvider = new GeneratedQuestionSetProvider(catalogue.quizGenerationService());
+        var authoredProvider = new AuthoredQuestionSetProvider(application.publishedAssessmentQueryService(),
+                application.mediaRepository(), application.managedMediaResolver(), locator);
+        var provider = new RoutingQuestionSetProvider(generatedProvider, authoredProvider,
+                new ua.passporttrainer.service.HybridQuestionSetProvider(application.publishedAssessmentQueryService(),
+                        authoredProvider, generatedProvider));
         var coordinator = new QuizSessionCoordinator(
                 provider, new QuizSessionLifecycleService(Clock.systemUTC()), () -> 0L, () -> 800L, () -> 25L
         );
@@ -3811,10 +3944,12 @@ class CatalogueUiSmokeTest {
         var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
         var locator = new FileSystemPassportImageLocator(root);
         AtomicLong ids = new AtomicLong(880);
+        var generatedProvider = new GeneratedQuestionSetProvider(catalogue.quizGenerationService());
+        var authoredProvider = new AuthoredQuestionSetProvider(publishedAssessments,
+                application.mediaRepository(), application.managedMediaResolver(), locator);
         var coordinator = new QuizSessionCoordinator(new RoutingQuestionSetProvider(
-                new GeneratedQuestionSetProvider(catalogue.quizGenerationService()),
-                new AuthoredQuestionSetProvider(publishedAssessments,
-                        application.mediaRepository(), application.managedMediaResolver(), locator)),
+                generatedProvider, authoredProvider,
+                new ua.passporttrainer.service.HybridQuestionSetProvider(publishedAssessments, authoredProvider, generatedProvider)),
                 new QuizSessionLifecycleService(clock),
                 () -> application.currentUserSession().currentUserIdOr(0L), ids::incrementAndGet, () -> 123L);
         AtomicReference<ExaminationUi> result = new AtomicReference<>();
