@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -24,6 +25,7 @@ import java.util.ResourceBundle;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -183,6 +185,255 @@ class CatalogueUiSmokeTest {
     @AfterAll
     static void stopJavaFx() {
         Platform.exit();
+    }
+
+    @Test
+    void cataloguePickerCreatesPromptAndFourOptionMediaThenImmutablePcReplacement() throws Exception {
+        Path root = temporaryDirectory.resolve("catalogue-picker-vertical");
+        Path cataloguePath = root.resolve("catalogue.sqlite");
+        Files.createDirectories(root);
+        CatalogueTestSupport.importCatalogue(cataloguePath);
+        var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
+        var application = AuthoredRuntimeTestSupport.open(root.resolve("application"));
+        Path assets = root.resolve("assets");
+        var choices = catalogueImageChoices(catalogue, assets);
+        Path pcImage = writeUiImage(root.resolve("pc.png"), 8, 6);
+        AtomicReference<Stage> stage = new AtomicReference<>();
+        AtomicReference<Parent> editor = new AtomicReference<>();
+        AtomicReference<Parent> picker = new AtomicReference<>();
+        AtomicInteger pcSelections = new AtomicInteger();
+        try {
+            onFxThread(() -> {
+                stage.set(new Stage());
+                var factory = questionBankFactory(catalogue, application,
+                        owner -> { pcSelections.incrementAndGet(); return Optional.of(pcImage); },
+                        ignored -> true, assets);
+                var navigation = new NavigationService(stage.get(), RESOURCES, factory);
+                navigation.show(View.START);
+                stage.get().show();
+                control(stage.get().getScene().getRoot(), "#questionBankButton", Button.class).fire();
+                control(stage.get().getScene().getRoot(), "#createQuestionButton", Button.class).fire();
+                editor.set(stage.get().getScene().getRoot());
+                editor.get().applyCss();
+                control(editor.get(), "#promptField", TextArea.class).setText("Оберіть відповідний документ.");
+                control(editor.get(), "#questionTypeComboBox", ComboBox.class)
+                        .getSelectionModel().select(AuthoredQuestionType.IMAGE_BASED);
+                control(editor.get(), "#applicabilityComboBox", ComboBox.class)
+                        .getSelectionModel().select(QuestionApplicability.globalNeutral());
+                control(editor.get(), "#addOptionButton", Button.class).fire();
+                control(editor.get(), "#addOptionButton", Button.class).fire();
+                for (int index = 0; index < 4; index++) {
+                    control(editor.get(), "#optionText-" + index, TextField.class).setText("Варіант " + (index + 1));
+                }
+                control(editor.get(), "#optionCorrect-2", RadioButton.class).fire();
+                control(editor.get(), "#questionMediaCatalogueButton", Button.class).fire();
+                picker.set(stage.get().getScene().getRoot());
+                chooseCatalogueImage(picker.get(), choices.getFirst(), true);
+                assertTrue(application.mediaRepository().findAll().isEmpty());
+            });
+            awaitFxCondition(() -> !control(picker.get(), "#importButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                layoutAt(picker.get(), 1366, 768);
+                ImageView preview = control(picker.get(), "#previewImageView", ImageView.class);
+                assertDocumentFits(preview, control(picker.get(), "#previewPane", StackPane.class));
+                assertTrue(preview.getFitHeight() >= 300);
+                Label selectedDescription = control(picker.get(), "#selectionLabel", Label.class);
+                assertTrue(selectedDescription.getHeight() >= selectedDescription.prefHeight(selectedDescription.getWidth()) - 1,
+                        "The selected document description must remain readable rather than ellipsized");
+                assertSafeCataloguePickerLabels(picker.get(), choices.getFirst());
+                assertTrue(application.mediaRepository().findAll().isEmpty());
+                control(picker.get(), "#importButton", Button.class).fire();
+                assertSame(editor.get(), stage.get().getScene().getRoot());
+                assertNotNull(control(editor.get(), "#questionMediaPreview", ImageView.class).getImage());
+                assertEquals("Оберіть відповідний документ.", control(editor.get(), "#promptField", TextArea.class).getText());
+            });
+            for (int index = 0; index < 4; index++) {
+                int optionIndex = index;
+                onFxThread(() -> {
+                    control(editor.get(), "#optionMediaCatalogue-" + optionIndex, Button.class).fire();
+                    picker.set(stage.get().getScene().getRoot());
+                    chooseCatalogueImage(picker.get(), choices.get(optionIndex), false);
+                });
+                awaitFxCondition(() -> !control(picker.get(), "#importButton", Button.class).isDisabled());
+                onFxThread(() -> {
+                    control(picker.get(), "#importButton", Button.class).fire();
+                    assertSame(editor.get(), stage.get().getScene().getRoot());
+                    assertNotNull(control(editor.get(), "#optionMediaPreview-" + optionIndex, ImageView.class).getImage());
+                });
+            }
+            onFxThread(() -> {
+                control(editor.get(), "#saveButton", Button.class).fire();
+                var question = application.adminQuestionService().listQuestions().getFirst();
+                var first = application.adminQuestionService().listQuestionVersions(question.questionId()).getFirst();
+                assertTrue(first.mediaId().isPresent());
+                assertEquals(4, first.options().stream().map(option -> option.mediaId().orElseThrow()).distinct().count());
+                for (int index = 0; index < 4; index++) {
+                    var media = application.adminMediaService().findMetadata(first.options().get(index).mediaId().orElseThrow()).orElseThrow();
+                    assertEquals(Optional.of(choices.get(index).image().sha256()), media.sha256());
+                    assertEquals(ua.passporttrainer.model.MediaReferenceType.UPLOADED_FILE, media.referenceType());
+                }
+                control(editor.get(), "#questionMediaImportButton", Button.class).fire();
+                control(editor.get(), "#saveButton", Button.class).fire();
+                var versions = application.adminQuestionService().listQuestionVersions(question.questionId());
+                assertEquals(2, versions.size());
+                assertEquals(first, versions.getFirst());
+                assertNotEquals(first.mediaId(), versions.getLast().mediaId());
+                var replacement = application.adminMediaService().findMetadata(versions.getLast().mediaId().orElseThrow()).orElseThrow();
+                assertEquals(8, replacement.widthPixels().orElseThrow());
+                assertEquals(6, replacement.heightPixels().orElseThrow());
+                assertEquals(1, pcSelections.get());
+                for (var choice : choices) {
+                    assertEquals(-1L, Files.mismatch(Path.of("Зразки паспортних документів").resolve(choice.image().relativePath()),
+                            assets.resolve(choice.image().relativePath())));
+                }
+            });
+        } finally {
+            if (stage.get() != null) onFxThread(stage.get()::close);
+        }
+    }
+
+    @Test
+    void cataloguePickerCancelMissingSourceChecksumAndQueryFailuresDoNotChangeEditorMedia() throws Exception {
+        Path root = temporaryDirectory.resolve("catalogue-picker-failures");
+        Files.createDirectories(root);
+        Path cataloguePath = root.resolve("catalogue.sqlite");
+        CatalogueTestSupport.importCatalogue(cataloguePath);
+        var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
+        var application = AuthoredRuntimeTestSupport.open(root.resolve("application"));
+        Path assets = root.resolve("assets");
+        var choice = catalogueImageChoices(catalogue, assets).getFirst();
+        AtomicReference<Stage> stage = new AtomicReference<>();
+        AtomicReference<NavigationService> navigation = new AtomicReference<>();
+        AtomicReference<Parent> editor = new AtomicReference<>();
+        AtomicReference<Parent> picker = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                stage.set(new Stage());
+                navigation.set(new NavigationService(stage.get(), RESOURCES,
+                        questionBankFactory(catalogue, application, owner -> Optional.empty(), ignored -> true, assets)));
+                navigation.get().show(View.QUESTION_BANK);
+                stage.get().show();
+                control(stage.get().getScene().getRoot(), "#createQuestionButton", Button.class).fire();
+                editor.set(stage.get().getScene().getRoot());
+                editor.get().applyCss();
+                control(editor.get(), "#questionMediaCatalogueButton", Button.class).fire();
+                picker.set(stage.get().getScene().getRoot());
+                chooseCatalogueImage(picker.get(), choice, false);
+                control(picker.get(), "#cancelButton", Button.class).fire();
+                assertSame(editor.get(), stage.get().getScene().getRoot());
+                assertNull(control(editor.get(), "#questionMediaPreview", ImageView.class).getImage());
+                assertTrue(application.mediaRepository().findAll().isEmpty());
+            });
+            Path copiedSource = assets.resolve(choice.image().relativePath());
+            Files.delete(copiedSource);
+            onFxThread(() -> {
+                control(editor.get(), "#questionMediaCatalogueButton", Button.class).fire();
+                picker.set(stage.get().getScene().getRoot());
+                chooseCatalogueImage(picker.get(), choice, false);
+                assertTrue(control(picker.get(), "#importButton", Button.class).isDisabled());
+                assertEquals(RESOURCES.getString("catalogueMedia.sourceUnavailable"),
+                        control(picker.get(), "#statusLabel", Label.class).getText());
+                control(picker.get(), "#cancelButton", Button.class).fire();
+            });
+            writeUiImage(copiedSource, 7, 5); // A valid image, but no longer the registered catalogue bytes.
+            onFxThread(() -> {
+                control(editor.get(), "#questionMediaCatalogueButton", Button.class).fire();
+                picker.set(stage.get().getScene().getRoot());
+                chooseCatalogueImage(picker.get(), choice, false);
+            });
+            awaitFxCondition(() -> !control(picker.get(), "#importButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                control(picker.get(), "#importButton", Button.class).fire();
+                assertSame(picker.get(), stage.get().getScene().getRoot());
+                assertEquals(RESOURCES.getString("catalogueMedia.invalidImage"),
+                        control(picker.get(), "#statusLabel", Label.class).getText());
+                assertTrue(application.mediaRepository().findAll().isEmpty());
+                assertNull(control(editor.get(), "#questionMediaPreview", ImageView.class).getImage());
+                control(picker.get(), "#cancelButton", Button.class).fire();
+            });
+            Files.delete(cataloguePath);
+            onFxThread(() -> {
+                control(editor.get(), "#questionMediaCatalogueButton", Button.class).fire();
+                picker.set(stage.get().getScene().getRoot());
+                assertEquals(RESOURCES.getString("catalogueMedia.queryFailure"),
+                        control(picker.get(), "#statusLabel", Label.class).getText());
+                assertTrue(control(picker.get(), "#importButton", Button.class).isDisabled());
+                control(picker.get(), "#cancelButton", Button.class).fire();
+                assertSame(editor.get(), stage.get().getScene().getRoot());
+                assertTrue(application.mediaRepository().findAll().isEmpty());
+                application.currentUserSession().logout();
+                control(editor.get(), "#questionMediaCatalogueButton", Button.class).fire();
+                assertSame(editor.get(), stage.get().getScene().getRoot());
+                assertEquals(RESOURCES.getString("questionBank.error.accessDenied"),
+                        control(editor.get(), "#statusLabel", Label.class).getText());
+                assertTrue(control(editor.get(), "#questionMediaCatalogueButton", Button.class).isDisabled());
+            });
+            try (var files = Files.walk(root.resolve("application/media"))) {
+                assertEquals(0L, files.filter(Files::isRegularFile).count());
+            }
+        } finally {
+            if (stage.get() != null) onFxThread(stage.get()::close);
+        }
+    }
+
+    private record CatalogueChoice(String issuerId, String documentId, PassportImage image) { }
+
+    private static List<CatalogueChoice> catalogueImageChoices(CatalogueApplicationContext catalogue, Path assets)
+            throws Exception {
+        List<CatalogueChoice> choices = new ArrayList<>();
+        for (var entity : catalogue.learningService().findEligibleEntities()) {
+            var document = catalogue.passportService().findByCountryId(entity.entityId()).stream()
+                    .filter(value -> value.reviewStatus() == ua.passporttrainer.model.ReviewStatus.VERIFIED
+                            && value.imageCount() > 0).findFirst().orElseThrow();
+            var image = catalogue.passportService().findImages(document.id()).getFirst();
+            Path destination = assets.resolve(image.relativePath());
+            Files.createDirectories(destination.getParent());
+            Files.copy(Path.of("Зразки паспортних документів").resolve(image.relativePath()), destination);
+            choices.add(new CatalogueChoice(entity.entityId(), document.id(), image));
+        }
+        return List.copyOf(choices);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void chooseCatalogueImage(Parent picker, CatalogueChoice choice, boolean keyboard) {
+        picker.applyCss();
+        ComboBox<GeographicScope> scopes = control(picker, "#scopeComboBox", ComboBox.class);
+        assertEquals(GeographicScope.world(), scopes.getValue());
+        scopes.getSelectionModel().select(GeographicScope.continent(ContinentCode.EUROPE));
+        ComboBox<ua.passporttrainer.service.AdminCatalogueMediaService.Issuer> issuers =
+                control(picker, "#issuerComboBox", ComboBox.class);
+        assertTrue(issuers.getItems().stream().allMatch(value ->
+                ua.passporttrainer.geography.GeographyRegistry.defaultRegistry()
+                        .entityIds(ContinentCode.EUROPE).contains(value.entityId())));
+        issuers.getSelectionModel().select(issuers.getItems().stream()
+                .filter(value -> value.entityId().equals(choice.issuerId())).findFirst().orElseThrow());
+        ComboBox<ua.passporttrainer.service.AdminCatalogueMediaService.Document> documents =
+                control(picker, "#documentComboBox", ComboBox.class);
+        documents.getSelectionModel().select(documents.getItems().stream()
+                .filter(value -> value.documentId().equals(choice.documentId())).findFirst().orElseThrow());
+        ListView<ua.passporttrainer.service.AdminCatalogueMediaService.ImageCandidate> images =
+                control(picker, "#imageList", ListView.class);
+        assertNull(control(picker, "#previewImageView", ImageView.class).getImage());
+        if (keyboard) {
+            images.applyCss();
+            images.layout();
+            images.requestFocus();
+            images.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.HOME, false, false, false, false));
+            images.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.HOME, false, false, false, false));
+            assertEquals(0, images.getSelectionModel().getSelectedIndex());
+        } else {
+            images.getSelectionModel().select(0);
+        }
+    }
+
+    private static void assertSafeCataloguePickerLabels(Parent picker, CatalogueChoice choice) {
+        for (var node : picker.lookupAll(".label")) {
+            String text = ((Label) node).getText();
+            assertFalse(text.toLowerCase(java.util.Locale.ROOT).contains("звичайний паспорт"));
+            assertFalse(text.contains("ORDINARY_PASSPORT"));
+            assertFalse(text.contains(choice.documentId()) || text.contains(choice.image().id()));
+            assertFalse(text.contains(choice.image().relativePath()) || text.contains("/home/") || text.contains("C:\\"));
+        }
     }
 
     @Test
@@ -4625,6 +4876,9 @@ class CatalogueUiSmokeTest {
                 AuthorizationException.class,
                 () -> factory.create(QuestionBankController.class, navigation)
         );
+        assertThrows(NavigationException.class, () -> navigation.show(View.CATALOGUE_MEDIA_PICKER));
+        assertThrows(AuthorizationException.class,
+                () -> factory.create(ua.passporttrainer.controller.CatalogueMediaPickerController.class, navigation));
     }
 
     private TrainingUi openTrainingConfiguration(

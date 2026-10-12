@@ -264,6 +264,15 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     resources
             );
         }
+        if (controllerType == CatalogueMediaPickerController.class) {
+            AdminQuestionBankUiDependencies dependencies = requireAdminUiDependencies();
+            CatalogueApplicationContext context = requireCatalogue();
+            var catalogueMediaService = new ua.passporttrainer.service.AdminCatalogueMediaService(
+                    dependencies.mediaService(), context.countryService(), context.passportService(),
+                    ua.passporttrainer.geography.GeographyRegistry.defaultRegistry(), imageLocator);
+            return new CatalogueMediaPickerController(navigationService, catalogueMediaService,
+                    new ua.passporttrainer.presentation.CatalogueMediaPresentationMapper(resources), resources);
+        }
         if (controllerType == AssessmentListController.class) {
             AdminAssessmentUiDependencies dependencies = requireAssessmentUiDependencies();
             return new AssessmentListController(

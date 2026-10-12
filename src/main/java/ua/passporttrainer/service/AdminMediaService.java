@@ -17,6 +17,7 @@ import ua.passporttrainer.media.ManagedMediaStorage.StagedImage;
 import ua.passporttrainer.model.MediaMetadata;
 import ua.passporttrainer.model.MediaReferenceType;
 import ua.passporttrainer.repository.MediaRepository;
+import ua.passporttrainer.media.InvalidManagedMediaException;
 import ua.passporttrainer.security.AuthenticatedUser;
 
 /** Authorization-aware import and metadata boundary for ADMIN-authored media. */
@@ -47,7 +48,24 @@ public final class AdminMediaService {
         this.idSupplier = Objects.requireNonNull(idSupplier, "idSupplier");
     }
 
+    public void requireAdminAccess() {
+        authorizationService.requireAdmin();
+    }
+
     public MediaMetadata importImage(Path source) {
+        return importImage(source, Optional.empty());
+    }
+
+    /** Imports only bytes matching the catalogue fingerprint, through the same staging pipeline. */
+    public MediaMetadata importImage(Path source, String expectedSha256) {
+        authorizationService.requireAdmin();
+        if (!isSha256(expectedSha256)) {
+            throw new InvalidManagedMediaException("Invalid catalogue image fingerprint");
+        }
+        return importImage(source, Optional.of(expectedSha256));
+    }
+
+    private MediaMetadata importImage(Path source, Optional<String> expectedSha256) {
         AuthenticatedUser administrator = authorizationService.requireAdmin();
         String mediaId = nextId();
         StagedImage staged = mediaStorage.stageImage(source, mediaId);
@@ -69,6 +87,9 @@ public final class AdminMediaService {
         boolean persisted = false;
         boolean finalized = false;
         try {
+            if (expectedSha256.isPresent() && !expectedSha256.orElseThrow().equals(staged.sha256())) {
+                throw new InvalidManagedMediaException("Catalogue image checksum differs from its registered source");
+            }
             mediaRepository.create(pending);
             persisted = true;
             mediaStorage.finalizeImport(staged);
@@ -174,6 +195,17 @@ public final class AdminMediaService {
     private Instant timestampNotBefore(Instant previous) {
         Instant now = clock.instant();
         return now.isBefore(previous) ? previous : now;
+    }
+
+    private static boolean isSha256(String value) {
+        if (value == null || value.length() != 64) return false;
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            if (!((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f'))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String nextId() {

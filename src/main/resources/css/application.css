@@ -437,3 +437,28 @@
 .responsive-learner .question-option:selected {
     -fx-border-width: 2px;
 }
+
+.catalogue-media-content {
+    -fx-background-color: transparent;
+}
+.catalogue-media-picker .list-view {
+    -fx-background-color: #1e293b;
+    -fx-control-inner-background: #1e293b;
+}
+.catalogue-media-card {
+    -fx-padding: 12px;
+    -fx-background-color: #1e293b;
+}
+.catalogue-media-card:selected,
+.catalogue-media-card:focused {
+    -fx-border-color: #93c5fd;
+    -fx-border-width: 2px;
+}
+.catalogue-media-card:empty {
+    -fx-background-color: transparent;
+    -fx-border-width: 0px;
+}
+.catalogue-media-picker .button {
+    -fx-min-height: 44px;
+    -fx-wrap-text: true;
+}

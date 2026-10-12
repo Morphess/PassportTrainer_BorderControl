@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after Stage 14J responsive shared learner presentation, on the Stage 14I map-centric navigation and Stage 14H geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
+This document records the repository state after Stage 14J.1 catalogue-media selection for authored questions, on the responsive learner, map-centric navigation and geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
 
 ### Current technical baseline
 
@@ -405,6 +405,12 @@ Stage 14J established that:
 - Real FXML/factory and native-window checks exercise primary images, image cards, authored mixed content, Learning, keyboard selection, maximization/restoration, and 1366×768 / 1920×1080 / 2560×1440 container layouts. Fake-clock coverage retains the deadline and descriptor through resizing/inspection and verifies one timeout result.
 - Runtime models, session lifecycle, grading, source/provenance, migrations, geography, and protected catalogue/passport/review data are unchanged. Normative terminology is still Stage 14K; Windows-native/DPI execution verification remains Stage 15.
 
+Stage 14J.1 established that:
+
+- Question Bank prompt and option images offer explicit catalogue selection or the existing PC file chooser. The bounded picker uses canonical geographic scope, issuer/document/image metadata, virtual asynchronous thumbnails, ratio-preserving preview, safe localized labels and explicit source-review status.
+- Catalogue passport images selected by ADMIN are imported into managed media rather than referenced through source filesystem paths. `AdminCatalogueMediaService` resolves exact document/image identities through the read-only catalogue and `PassportImageLocator`; the existing `AdminMediaService` pipeline validates and stages a copy, checks its SHA-256 against the catalogue fingerprint, and compensates failures before leaving usable metadata.
+- Preview/cancel create no managed record. Successful selection returns normal `media_id` links; replacement creates a new immutable QuestionVersion, and historical authored media remains readable independently of subsequent source-catalogue availability. No migration, protected-data rewrite, runtime-provider change or terminology-registry implementation is introduced.
+
 
 ### Known technical debt
 
@@ -443,4 +449,4 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 
 ### Immediate next step
 
-Stage 14J is complete. Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging.
+Stage 14J.1 is complete. Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging.

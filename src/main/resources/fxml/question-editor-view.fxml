@@ -10,6 +10,7 @@
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.VBox?>
 
 <BorderPane fx:id="editorRoot"
@@ -57,12 +58,14 @@
                     </VBox>
                     <VBox spacing="8.0" styleClass="content-panel">
                         <Label styleClass="section-title" text="%questionBank.editor.questionMedia" />
-                        <HBox spacing="10.0">
+                        <FlowPane hgap="10.0" vgap="8.0">
+                            <Button fx:id="questionMediaCatalogueButton" onAction="#selectQuestionCatalogueMedia"
+                                    text="%questionBank.media.catalogue" />
                             <Button fx:id="questionMediaImportButton" onAction="#importQuestionMedia"
-                                    text="%questionBank.media.select" />
+                                    text="%questionBank.media.pc" />
                             <Button fx:id="questionMediaRemoveButton" onAction="#removeQuestionMedia"
                                     text="%questionBank.media.removeLink" />
-                        </HBox>
+                        </FlowPane>
                         <ImageView fx:id="questionMediaPreview"
                                    accessibleText="%questionBank.media.questionPreview" />
                         <Label fx:id="questionMediaStatusLabel" styleClass="support-label" />

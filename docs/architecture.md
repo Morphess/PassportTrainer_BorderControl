@@ -235,6 +235,14 @@ SQLite зберігає тільки canonical POSIX-style `source_relative_path
 
 Controller не будує filesystem paths і не сканує source collection. Stage 7 не копіює та не змінює passport assets. Майбутній Windows package мусить розмістити read-only catalogue й image tree зі збереженою relative-path structure та передати їх locations через deployment configuration; конкретний installer layout у Stage 7 не визначений.
 
+### ADMIN catalogue-media selection — Stage 14J.1
+
+`AdminCatalogueMediaService` поєднує existing read-only `CountryService`/`PassportService`, canonical `GeographyRegistry` та `PassportImageLocator` із authoritative `AdminMediaService` access/import boundary. Picker приймає тільки exact catalogue document/image identities; paths, filenames, hashes та enum names не є UI labels. Catalogue presentation mapper використовує controlled existing safe labels і neutral fallback до Stage 14K; unreviewed status показується явно, eligibility джерела не змінюється.
+
+Preview і cancel нічого не persist-ять. Confirm resolve-ить canonical source та запускає той самий staged decoded PNG/JPEG/size/dimension/SHA pipeline, із перевіркою registered catalogue fingerprint до metadata persistence. Результат — immutable managed copy та normal `UPLOADED_FILE` media identity; QuestionVersion/QuestionOption не зберігають source absolute paths. Runtime authored media залежить від retained managed copy, не від lifetime catalogue assets. PC import, compensation, duplicates, archive/history та immutable next-version semantics збережено; schema лишається V009.
+
+`CatalogueMediaPickerController` використовує тільки services/presentation та existing `NavigationService`/sole controller factory. Native filters і virtual cells завантажують bounded background thumbnails; лише selected image має великий preview. Recycle/detach скасовують pending loads і від’єднують listeners. Confirm повертає imported metadata до збереженого editor context; cancel зберігає unsaved editor state без link mutation.
+
 ## Services
 
 | Сервіс | Залежності | Межа відповідальності |

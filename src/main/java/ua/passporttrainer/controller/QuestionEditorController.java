@@ -22,6 +22,7 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 import ua.passporttrainer.media.InvalidManagedMediaException;
@@ -35,6 +36,7 @@ import ua.passporttrainer.model.QuestionLifecycleState;
 import ua.passporttrainer.model.QuestionOption;
 import ua.passporttrainer.model.QuestionVersion;
 import ua.passporttrainer.navigation.NavigationService;
+import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.service.AdminMediaService;
 import ua.passporttrainer.service.AdminQuestionService;
 import ua.passporttrainer.service.AuthorizationException;
@@ -86,6 +88,8 @@ public final class QuestionEditorController {
     private Label questionMediaStatusLabel;
     @FXML
     private Button questionMediaImportButton;
+    @FXML
+    private Button questionMediaCatalogueButton;
     @FXML
     private Button questionMediaRemoveButton;
     @FXML
@@ -288,6 +292,42 @@ public final class QuestionEditorController {
         }
     }
 
+    @FXML
+    private void selectQuestionCatalogueMedia() {
+        if (!readOnly) {
+            selectCatalogueMedia(imported -> {
+                questionMediaId = Optional.of(imported.mediaId());
+                showMedia(questionMediaId, questionMediaPreview, questionMediaStatusLabel);
+            });
+        }
+    }
+
+    private void selectOptionCatalogueMedia(OptionRow row) {
+        if (!readOnly) {
+            selectCatalogueMedia(imported -> {
+                row.mediaId = Optional.of(imported.mediaId());
+                showMedia(row.mediaId, row.imageView, row.mediaStatusLabel);
+                row.updateMediaActions();
+            });
+        }
+    }
+
+    private void selectCatalogueMedia(java.util.function.Consumer<MediaMetadata> onImported) {
+        try {
+            mediaService.requireAdminAccess();
+            navigationService.show(View.CATALOGUE_MEDIA_PICKER, CatalogueMediaPickerController.class,
+                    controller -> controller.selectFor(imported -> {
+                        onImported.accept(imported);
+                        showStatus("questionBank.media.importSuccess", false);
+                    }));
+        } catch (AuthorizationException exception) {
+            updateReadOnlyState(true);
+            showStatus("questionBank.error.accessDenied", true);
+        } catch (RuntimeException exception) {
+            showStatus("catalogueMedia.queryFailure", true);
+        }
+    }
+
     private void importOptionMedia(OptionRow row) {
         if (!readOnly) {
             chooseAndImportMedia(imported -> {
@@ -438,6 +478,7 @@ public final class QuestionEditorController {
         explanationField.setEditable(!readOnly);
         difficultyField.setEditable(!readOnly);
         questionMediaImportButton.setDisable(readOnly);
+        questionMediaCatalogueButton.setDisable(readOnly);
         questionMediaRemoveButton.setDisable(readOnly || questionMediaId.isEmpty());
         addOptionButton.setDisable(readOnly);
         saveButton.setDisable(readOnly);
@@ -513,6 +554,7 @@ public final class QuestionEditorController {
         Objects.requireNonNull(
                 questionMediaImportButton, "questionMediaImportButton was not injected"
         );
+        Objects.requireNonNull(questionMediaCatalogueButton, "questionMediaCatalogueButton was not injected");
         Objects.requireNonNull(
                 questionMediaRemoveButton, "questionMediaRemoveButton was not injected"
         );
@@ -529,6 +571,7 @@ public final class QuestionEditorController {
         private final TextField textField = new TextField();
         private final RadioButton correctButton = new RadioButton();
         private final Button importMediaButton = new Button();
+        private final Button catalogueMediaButton = new Button();
         private final Button removeMediaButton = new Button();
         private final Button removeOptionButton = new Button();
         private final ImageView imageView = new ImageView();
@@ -550,8 +593,10 @@ public final class QuestionEditorController {
             correctButton.setText(resources.getString("questionBank.editor.correctOption"));
             correctButton.setToggleGroup(correctOptionGroup);
             correctButton.setSelected(correct);
-            importMediaButton.setText(resources.getString("questionBank.media.select"));
+            importMediaButton.setText(resources.getString("questionBank.media.pc"));
             importMediaButton.setOnAction(event -> importOptionMedia(this));
+            catalogueMediaButton.setText(resources.getString("questionBank.media.catalogue"));
+            catalogueMediaButton.setOnAction(event -> selectOptionCatalogueMedia(this));
             removeMediaButton.setText(resources.getString("questionBank.media.removeLink"));
             removeMediaButton.setOnAction(event -> {
                 this.mediaId = Optional.empty();
@@ -564,7 +609,8 @@ public final class QuestionEditorController {
             configureImageView(imageView);
             imageView.setAccessibleText(resources.getString("questionBank.media.optionPreview"));
             HBox optionHeader = new HBox(10.0, headingLabel, correctButton, removeOptionButton);
-            HBox mediaActions = new HBox(10.0, importMediaButton, removeMediaButton);
+            FlowPane mediaActions = new FlowPane(10.0, 8.0,
+                    catalogueMediaButton, importMediaButton, removeMediaButton);
             container.getChildren().addAll(
                     optionHeader, textField, mediaActions, imageView, mediaStatusLabel
             );
@@ -579,6 +625,7 @@ public final class QuestionEditorController {
             textField.setId("optionText-" + index);
             correctButton.setId("optionCorrect-" + index);
             importMediaButton.setId("optionMediaImport-" + index);
+            catalogueMediaButton.setId("optionMediaCatalogue-" + index);
             removeMediaButton.setId("optionMediaRemove-" + index);
             imageView.setId("optionMediaPreview-" + index);
             mediaStatusLabel.setId("optionMediaStatus-" + index);
@@ -589,6 +636,7 @@ public final class QuestionEditorController {
             textField.setEditable(!readOnly);
             correctButton.setDisable(readOnly);
             importMediaButton.setDisable(readOnly);
+            catalogueMediaButton.setDisable(readOnly);
             removeOptionButton.setDisable(readOnly || optionRows.size() <= 2);
             updateMediaActions();
         }
