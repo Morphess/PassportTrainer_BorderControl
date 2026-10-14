@@ -33,12 +33,15 @@ class LearningServiceProductionTest {
                 .sum();
 
         assertAll(
-                () -> assertEquals(4, entities.size()),
-                () -> assertEquals(15, documentCount),
+                () -> assertEquals(7, entities.size()),
+                () -> assertEquals(18, documentCount),
                 () -> assertEquals(4, entities.get("Україна").documentCount()),
                 () -> assertEquals(4, entities.get("Франція").documentCount()),
                 () -> assertEquals(4, entities.get("Німеччина").documentCount()),
-                () -> assertEquals(3, entities.get("Ірландія").documentCount())
+                () -> assertEquals(3, entities.get("Ірландія").documentCount()),
+                () -> assertEquals(1, entities.get("Бруней").documentCount()),
+                () -> assertEquals(1, entities.get("Бутан").documentCount()),
+                () -> assertEquals(1, entities.get("Бахрейн").documentCount())
         );
     }
 }

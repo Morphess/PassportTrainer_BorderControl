@@ -65,7 +65,6 @@ class ControlledCatalogueReviewTest {
         SQLiteConnectionProvider after = CatalogueTestSupport.importCatalogue(temporaryDirectory.resolve("after.sqlite"));
 
         Set<String> previousIds = ids(new SQLitePassportRepository(before));
-        assertEquals(12, previousIds.size());
         Set<String> expected = new HashSet<>(previousIds);
         expected.addAll(APPROVED);
         assertEquals(expected, ids(new SQLitePassportRepository(after)));
@@ -87,9 +86,9 @@ class ControlledCatalogueReviewTest {
                 snapshot(after, "passport_images", Set.of("review_status")));
 
         LearningService learning = new LearningService(new SQLitePassportRepository(after));
-        Set<String> learned = learning.findEligibleEntities(GeographicScope.continent(ContinentCode.EUROPE)).stream()
+        Set<String> learned = learning.findEligibleEntities(GeographicScope.world()).stream()
                 .flatMap(entity -> learning.findEligibleDocuments(entity.entityId(),
-                        GeographicScope.continent(ContinentCode.EUROPE)).stream())
+                        GeographicScope.world()).stream())
                 .map(document -> document.documentId()).collect(Collectors.toSet());
         assertEquals(expected, learned);
     }

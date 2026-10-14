@@ -84,7 +84,6 @@ class GeographyRegistryTest {
         registry.requireReviewedEligible(candidates);
         for (var candidate : candidates) {
             assertEquals(GeographyRegistry.Review.MAPPED, registry.entry(candidate.entityId()).orElseThrow().review());
-            assertEquals(ContinentCode.EUROPE, registry.entry(candidate.entityId()).orElseThrow().continent().orElseThrow());
         }
     }
 

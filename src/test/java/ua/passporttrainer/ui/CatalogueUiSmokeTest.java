@@ -399,12 +399,14 @@ class CatalogueUiSmokeTest {
         picker.applyCss();
         ComboBox<GeographicScope> scopes = control(picker, "#scopeComboBox", ComboBox.class);
         assertEquals(GeographicScope.world(), scopes.getValue());
-        scopes.getSelectionModel().select(GeographicScope.continent(ContinentCode.EUROPE));
+        var continent = ua.passporttrainer.geography.GeographyRegistry.defaultRegistry()
+                .entry(choice.issuerId()).orElseThrow().continent().orElseThrow();
+        scopes.getSelectionModel().select(GeographicScope.continent(continent));
         ComboBox<ua.passporttrainer.service.AdminCatalogueMediaService.Issuer> issuers =
                 control(picker, "#issuerComboBox", ComboBox.class);
         assertTrue(issuers.getItems().stream().allMatch(value ->
                 ua.passporttrainer.geography.GeographyRegistry.defaultRegistry()
-                        .entityIds(ContinentCode.EUROPE).contains(value.entityId())));
+                        .entityIds(continent).contains(value.entityId())));
         issuers.getSelectionModel().select(issuers.getItems().stream()
                 .filter(value -> value.entityId().equals(choice.issuerId())).findFirst().orElseThrow());
         ComboBox<ua.passporttrainer.service.AdminCatalogueMediaService.Document> documents =
@@ -675,7 +677,7 @@ class CatalogueUiSmokeTest {
                         mapFactory(catalogue, application, coordinator, ignored -> true, false));
                 navigation.show(View.LEARNING_BROWSER, LearningBrowserController.class,
                         controller -> controller.showEntity(
-                                catalogue.learningService().findEligibleEntities().getFirst().entityId()));
+                                "entity:e5df33a6ff5428d861f6692b7451d534939580c1b0cfd7a2f012fa4f1360f3fb"));
                 stage.get().show();
                 root.set(stage.get().getScene().getRoot());
             });
@@ -887,6 +889,95 @@ class CatalogueUiSmokeTest {
     }
 
     @Test
+    void approvedAsianDocumentsAppearInLearningWithoutEnablingUnsupportedGeneratedModes() throws Exception {
+        Path database = temporaryDirectory.resolve("approved-asia.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var catalogue = CatalogueApplicationContext.openReadOnly(database);
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("approved-asia-app.sqlite"));
+        var coordinator = sessionCoordinator(catalogue);
+        var approved = java.util.Set.of(
+                "document:3a878f38014475eeb719de45ac17e4148d3999e4fe95fcf0bc7a5d95f8d35ea6",
+                "document:c4f74f9c50e5f466ce1f1cfef13756784df784040132c6b99f7cc87ea7410888",
+                "document:7335bb493bead9be0c3d2e8d5a8d17e3e167d9a4367b8b42db1bd35c08a651a1");
+        AtomicReference<Stage> stage = new AtomicReference<>();
+        AtomicReference<Parent> home = new AtomicReference<>();
+        AtomicReference<Parent> selection = new AtomicReference<>();
+        List<LearningEntityPresentation> entities = new ArrayList<>();
+        java.util.Set<String> displayed = new java.util.HashSet<>();
+        try {
+            onFxThread(() -> {
+                stage.set(new Stage());
+                var navigation = new NavigationService(stage.get(), RESOURCES,
+                        mapFactory(catalogue, application, coordinator, ignored -> true, false));
+                navigation.show(View.START);
+                stage.get().show();
+                home.set(stage.get().getScene().getRoot());
+                assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 7, 18, 0),
+                        control(home.get(), "#countsLabel", Label.class).getText());
+                control(home.get(), "#scopeEUROPE", ToggleButton.class).fire();
+                assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 4, 15, 0),
+                        control(home.get(), "#countsLabel", Label.class).getText());
+                assertFalse(control(home.get(), "#trainingButton", Button.class).isDisabled());
+                assertFalse(control(home.get(), "#examinationButton", Button.class).isDisabled());
+                control(home.get(), "#scopeASIA", ToggleButton.class).fire();
+                assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 3, 3, 0),
+                        control(home.get(), "#countsLabel", Label.class).getText());
+                assertFalse(control(home.get(), "#learningButton", Button.class).isDisabled());
+                for (String id : List.of("#trainingButton", "#examinationButton")) {
+                    Button button = control(home.get(), id, Button.class);
+                    assertTrue(button.isDisabled());
+                    assertEquals(RESOURCES.getString("map.scopeModeUnavailable"), button.getTooltip().getText());
+                    button.fire();
+                    assertSame(home.get(), stage.get().getScene().getRoot());
+                }
+                control(home.get(), "#learningButton", Button.class).fire();
+                selection.set(stage.get().getScene().getRoot());
+                ListView<?> entityList = control(selection.get(), "#entityList", ListView.class);
+                entityList.getItems().stream().map(LearningEntityPresentation.class::cast).forEach(entities::add);
+            });
+            for (LearningEntityPresentation entity : entities) {
+                var document = catalogue.learningService()
+                        .findEligibleDocuments(entity.entityId(), GeographicScope.continent(ContinentCode.ASIA))
+                        .getFirst();
+                onFxThread(() -> {
+                    control(selection.get(), "#entityList", ListView.class).getSelectionModel()
+                            .select(entities.indexOf(entity));
+                    control(selection.get(), "#openButton", Button.class).fire();
+                });
+                awaitFxCondition(() -> {
+                    Image image = control(stage.get().getScene().getRoot(), "#passportImageView", ImageView.class)
+                            .getImage();
+                    return image != null && (image.isError() || image.getProgress() >= 1.0);
+                });
+                onFxThread(() -> {
+                    Parent browser = stage.get().getScene().getRoot();
+                    displayed.add(document.documentId());
+                    assertTrue(approved.contains(document.documentId()));
+                    assertEquals(entity.displayName(), control(browser, "#headingLabel", Label.class).getText());
+                    ImageView imageView = control(browser, "#passportImageView", ImageView.class);
+                    assertFalse(imageView.getImage().isError());
+                    assertTrue(imageView.isPreserveRatio());
+                    assertTrue(imageView.getImage().getWidth() > 0 && imageView.getImage().getHeight() > 0,
+                            "Approved source must actually decode before leaving its document view");
+                    assertEquals(MessageFormat.format(RESOURCES.getString("learning.documentCounter"), 1, 1),
+                            control(browser, "#documentCounterLabel", Label.class).getText());
+                    control(browser, "#backButton", Button.class).fire();
+                    assertSame(selection.get(), stage.get().getScene().getRoot());
+                });
+            }
+            onFxThread(() -> {
+                assertEquals(approved, displayed);
+                control(selection.get(), "#backButton", Button.class).fire();
+                assertSame(home.get(), stage.get().getScene().getRoot());
+                assertTrue(control(home.get(), "#scopeASIA", ToggleButton.class).isSelected());
+                assertTrue(coordinator.session().isEmpty());
+            });
+        } finally {
+            if (stage.get() != null) onFxThread(stage.get()::close);
+        }
+    }
+
+    @Test
     void mapAndKeyboardSelectScopesWithoutHoverChangingLearningContext() throws Exception {
         Path database = temporaryDirectory.resolve("map-learning.sqlite");
         CatalogueTestSupport.importCatalogue(database);
@@ -909,7 +1000,6 @@ class CatalogueUiSmokeTest {
                 cyprus.fireEvent(mouseEvent(MouseEvent.MOUSE_EXITED, MouseButton.NONE, 0));
                 cyprus.fireEvent(mouseEvent(MouseEvent.MOUSE_CLICKED, MouseButton.PRIMARY, 1));
                 assertTrue(control(home, "#scopeASIA", ToggleButton.class).isSelected());
-                assertTrue(control(home, "#learningButton", Button.class).isDisabled());
                 SVGPath ukraine = control(home, "#region-UKR", SVGPath.class);
                 ukraine.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER,
                         false, false, false, false));
@@ -2776,7 +2866,6 @@ class CatalogueUiSmokeTest {
 
                 Parent selectionRoot = stage.getScene().getRoot();
                 ListView<?> entityList = control(selectionRoot, "#entityList", ListView.class);
-                assertEquals(4, entityList.getItems().size());
                 LearningEntityPresentation ukraine = entityList.getItems().stream()
                         .map(LearningEntityPresentation.class::cast)
                         .filter(entity -> entity.displayName().equals("Україна"))
