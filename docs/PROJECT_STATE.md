@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after Stage 14J.1 catalogue-media selection for authored questions, on the responsive learner, map-centric navigation and geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
+This document records the repository state after Stage 14J.2B controlled evidence-backed catalogue review and learner-count clarification, on the catalogue-media selection, responsive learner, map-centric navigation and geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
 
 ### Current technical baseline
 
@@ -58,8 +58,8 @@ This document records the repository state after Stage 14J.1 catalogue-media sel
 - A deterministic transactional importer that consumes the independently validated Stage 5 manifest plus the validated Stage 10 review source, fails before mutation on stale review data, and produces a post-import validated logical catalogue fingerprint.
 - Working `SQLiteContinentRepository`, `SQLiteCountryRepository`, and `SQLitePassportRepository` implementations behind repository boundaries, with canonical `String` IDs, alternate geography, review status, aggregate entity document counts, image counts, and a prepared quiz-candidate query restricted to fully verified, known-type, quiz-eligible, non-duplicate records.
 - A non-JavaFX `CatalogueApplicationContext` that validates a read-only catalogue and wires all three SQLite repositories into `ContinentService`, `CountryService`, `PassportService`, and `QuizGenerationService`.
-- A deterministic generated schema-version-2 development catalogue at `data/passport-catalogue/passport-catalogue.sqlite`; its current ordered logical SHA-256 is `577043d6202c3666eed15ed986173a1df9e28fa566d57e5594b406ccd8a4f936`.
-- A canonical version-controlled `data/passport-review/review-decisions.tsv` source with stable entity/document/image IDs, separate review and activation records, per-target schema-version-1 SHA-256 fingerprints, strict drift validation, and a deliberately bounded Stage 10A pilot containing 4 verified entities, 12 verified documents, 12 verified images, and 12 enabled activations.
+- A deterministic generated schema-version-2 development catalogue at `data/passport-catalogue/passport-catalogue.sqlite`; its current ordered logical SHA-256 is `02a6a76841a3377ed45db4dc01645f4747e87d469901ab0d0f616bc2c1270eec`.
+- A canonical version-controlled `data/passport-review/review-decisions.tsv` source with stable entity/document/image IDs, separate review and activation records, per-target schema-version-1 SHA-256 fingerprints and strict drift validation. The original 40 Stage 10A decisions remain unchanged; Stage 14J.2B adds six VERIFIED document/image decisions, three explicit activations and two NEEDS_REVIEW conflict decisions, producing 15 eligible records across the same four issuers.
 - A non-JavaFX editorial `PassportReviewTool` supporting pending/reviewed listing, complete target inspection, single-target review decisions, explicit activation/deactivation, validation, reporting, and atomic compare-and-replace mutation without bulk approval commands.
 - Portable runtime location configuration through `passporttrainer.catalogue.path`, `passporttrainer.assets.root`, `passporttrainer.application.database.path`, and `passporttrainer.application.media.root`; writable defaults use `%LOCALAPPDATA%\PassportTrainer` on Windows and the XDG user-data location on Linux, with managed media in a separate `media` directory.
 
@@ -189,11 +189,21 @@ Stage 10 verification established that:
 - target fingerprints use versioned length-prefixed canonical serialization and reject changes to identity, association, document type, image path/content/technical metadata, manifest state, or duplicate representative;
 - review mutations revalidate the current source, compare its checksum, write and force a same-directory temporary file, and require atomic replacement; an enabled dependency cannot be revoked until activation is explicitly disabled;
 - V2 preserves manifest/base status and eligibility separately from effective values, stores decisions and review-source provenance, and migrates V1 without creating implicit approvals;
-- the current reviewed production rebuild has logical SHA-256 `577043d6202c3666eed15ed986173a1df9e28fa566d57e5594b406ccd8a4f936`;
+- the Stage 10 reviewed production rebuild had logical SHA-256 `577043d6202c3666eed15ed986173a1df9e28fa566d57e5594b406ccd8a4f936`; the current Stage 14J.2B rebuild is recorded above;
 - the Stage 10A pilot contains 40 explicit decisions: 4 verified entities, 12 verified documents, 12 verified images, and 12 enabled document activations, producing 12 eligible records across 4 countries;
 - the pilot pool contains 4 ordinary, 3 diplomatic, 3 service-passport, and 2 national-ID records; all remaining catalogue records retain their manifest/base provenance and are not implied to be human verified;
 - the Stage 10B real-production smoke passed all four Stage 9 strategies, same-seed determinism, valid different-seed variation, answer validation, and the structured impossible-request failure path;
 - all 145 tests pass without adding a JavaFX review UI or changing the Stage 9 repository/service API.
+
+Stage 14J.2B reviewed only four previously canonical records:
+
+- Germany SERVICE: `SERVICE_PASSPORT` is supported by [PassV §15](https://www.gesetze-im-internet.de/passv_2007/__15.html) and §24. The stored cover is byte-identical (SHA-256) to [PRADO DEU-AS-04004 image 371309](https://www.consilium.europa.eu/prado/en/DEU-AS-04004/image-371309.html), from the model first issued 2024-05-02; document/image VERIFIED and explicitly enabled.
+- Ireland DIPLOMATIC: the stored cover is byte-identical to [PRADO IRL-AD-05001 image 264968](https://www.consilium.europa.eu/prado/en/IRL-AD-05001/image-264968.html), compiled by Irish document experts and classified as a diplomatic passport, first issued 2013-10-03; document/image VERIFIED and explicitly enabled.
+- France NATIONAL_ID: the [Interior Ministry's 2021 CNI explanation](https://www.interieur.gouv.fr/actualites/actualites-du-ministere/nouvelle-carte-nationale-didentite/puce-de-nouvelle-carte) establishes the category. The stored recto is byte-identical to [PRADO FRA-BO-03001 image 337683](https://www.consilium.europa.eu/prado/en/FRA-BO-03001/image-337683.html), first-issued model 2021-03-15; document/image VERIFIED and explicitly enabled.
+- Ireland NATIONAL_ID: the stored recto is byte-identical to [PRADO IRL-TO-01003 image 355934](https://www.consilium.europa.eu/prado/en/IRL-TO-01003/image-355934.html), but the [issuing authority](https://www.ireland.ie/en/dfa/passports/passport-card/) identifies a Passport Card/travel document, not a national identity card. Both target reviews remain NEEDS_REVIEW with the conflict recorded, and no activation is present. A separate authorized classification/metadata decision and new fingerprints are required; this pass does not relabel it.
+- These approvals identify public specimen images/categories, not physical-document authenticity, holder identity or unseen security/chip features. Source image bytes, manifest identities/types, duplicate relationships, geography and migrations remain unchanged.
+- The eligible pool is Ireland 3, France 4, Germany 4, Ukraine 4. The map now labels its count “Доступних для навчання документів”; it is not the total catalogue inventory. Review CLI tooling still upserts keys: existing decision preservation is explicit, not an append-only-ledger claim.
+
 
 Stage 11B verification established that:
 
@@ -432,7 +442,7 @@ The repeated audit and generated manifest record:
 - 173 physical second-level country/entity directories and 141 normalized source entity names;
 - 139 canonical entity records after explicit alias mergers;
 - 431 unique binary images and 87 exact-duplicate groups, represented by 90 duplicate relationships;
-- Stage 5 manifest/base state remains 462 `AUTO_CLASSIFIED` and 59 `NEEDS_REVIEW` document records; Stage 10 effective state separately promotes only the reviewed 12-document pilot;
+- Stage 5 manifest/base state remains 462 `AUTO_CLASSIFIED` and 59 `NEEDS_REVIEW` document records; the effective review overlay now enables the original 12-document pilot plus three independently substantiated Stage 14J.2B records;
 - 133 ordinary, 162 diplomatic, 79 service, 146 national-ID, and 1 `UNKNOWN` document-type classifications;
 - inconsistent geography, naming, case, and Unicode retained as source traceability plus versioned correction metadata.
 
@@ -449,4 +459,4 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 
 ### Immediate next step
 
-Stage 14J.1 is complete. Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging.
+Stage 14J.2B controlled review is complete with three activations and one held Passport Card classification conflict. Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging. Further catalogue expansion requires separately bounded authoritative review, not automatic enabling.

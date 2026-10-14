@@ -34,11 +34,11 @@ class LearningServiceProductionTest {
 
         assertAll(
                 () -> assertEquals(4, entities.size()),
-                () -> assertEquals(12, documentCount),
+                () -> assertEquals(15, documentCount),
                 () -> assertEquals(4, entities.get("Україна").documentCount()),
-                () -> assertEquals(3, entities.get("Франція").documentCount()),
-                () -> assertEquals(3, entities.get("Німеччина").documentCount()),
-                () -> assertEquals(2, entities.get("Ірландія").documentCount())
+                () -> assertEquals(4, entities.get("Франція").documentCount()),
+                () -> assertEquals(4, entities.get("Німеччина").documentCount()),
+                () -> assertEquals(3, entities.get("Ірландія").documentCount())
         );
     }
 }

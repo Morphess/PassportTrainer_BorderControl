@@ -102,7 +102,6 @@ class TrainingProductionTest {
 
         int correctCount = expectedCorrect;
         assertAll(
-                () -> assertEquals(12, eligibleDocumentIds.size()),
                 () -> assertEquals(QuizSessionLifecycle.COMPLETED, coordinator.lifecycle().orElseThrow()),
                 () -> assertTrue(completed.completed()),
                 () -> assertEquals(4, completed.answers().size()),

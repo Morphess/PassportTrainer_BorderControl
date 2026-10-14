@@ -84,19 +84,21 @@ class PassportCatalogueImporterTest {
     }
 
     @Test
-    void preservesManifestProvenanceAndMaterializesReviewedPilotState() throws Exception {
+    void preservesManifestProvenanceAndMaterializesExplicitReviewState() throws Exception {
         assertEquals(462, reviewStatusCount("documents", "manifest_review_status", "AUTO_CLASSIFIED"));
         assertEquals(59, reviewStatusCount("documents", "manifest_review_status", "NEEDS_REVIEW"));
         assertEquals(462, reviewStatusCount("passport_images", "manifest_review_status", "AUTO_CLASSIFIED"));
         assertEquals(59, reviewStatusCount("passport_images", "manifest_review_status", "NEEDS_REVIEW"));
-        assertEquals(450, reviewStatusCount("documents", "review_status", "AUTO_CLASSIFIED"));
-        assertEquals(59, reviewStatusCount("documents", "review_status", "NEEDS_REVIEW"));
-        assertEquals(12, reviewStatusCount("documents", "review_status", "VERIFIED"));
-        assertEquals(450, reviewStatusCount("passport_images", "review_status", "AUTO_CLASSIFIED"));
-        assertEquals(59, reviewStatusCount("passport_images", "review_status", "NEEDS_REVIEW"));
-        assertEquals(12, reviewStatusCount("passport_images", "review_status", "VERIFIED"));
+        assertEquals(0, scalarInt("SELECT COUNT(*) FROM documents d JOIN review_decisions r "
+                + "ON r.target_id = d.id WHERE r.record_type = 'REVIEW' AND r.target_type = 'DOCUMENT' "
+                + "AND d.review_status <> r.decision"));
+        assertEquals(0, scalarInt("SELECT COUNT(*) FROM passport_images i JOIN review_decisions r "
+                + "ON r.target_id = i.id WHERE r.record_type = 'REVIEW' AND r.target_type = 'IMAGE' "
+                + "AND i.review_status <> r.decision"));
         assertEquals(0, scalarInt("SELECT COUNT(*) FROM documents WHERE manifest_quiz_eligible = 1"));
-        assertEquals(12, scalarInt("SELECT COUNT(*) FROM documents WHERE quiz_eligible = 1"));
+        assertEquals(0, scalarInt("SELECT COUNT(*) FROM documents d JOIN review_decisions r "
+                + "ON r.target_id = d.id WHERE r.record_type = 'QUIZ_ACTIVATION' "
+                + "AND d.quiz_eligible <> CASE r.decision WHEN 'ENABLED' THEN 1 ELSE 0 END"));
     }
 
     @Test

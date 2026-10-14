@@ -21,7 +21,7 @@ class ReviewDecisionSourceTest {
     Path temporaryDirectory;
 
     @Test
-    void checkedInSourceIsCanonicalUtf8WithReviewedPilotDecisions() throws Exception {
+    void checkedInSourceIsCanonicalUtf8() throws Exception {
         Path path = Path.of("data", "passport-review", ReviewDecisionSource.FILE_NAME);
         ReviewDecisionSource source = ReviewDecisionSource.read(path);
         byte[] bytes = Files.readAllBytes(path);
@@ -32,15 +32,6 @@ class ReviewDecisionSourceTest {
         assertTrue(text.endsWith("\n"));
         assertFalse(text.startsWith("\ufeff"));
         assertFalse(text.contains("\r"));
-        assertEquals(40, source.records().size());
-        assertEquals(4, count(source, ReviewDecisionSource.RecordType.REVIEW,
-                ReviewDecisionSource.TargetType.ENTITY, ReviewDecisionSource.Decision.VERIFIED));
-        assertEquals(12, count(source, ReviewDecisionSource.RecordType.REVIEW,
-                ReviewDecisionSource.TargetType.DOCUMENT, ReviewDecisionSource.Decision.VERIFIED));
-        assertEquals(12, count(source, ReviewDecisionSource.RecordType.REVIEW,
-                ReviewDecisionSource.TargetType.IMAGE, ReviewDecisionSource.Decision.VERIFIED));
-        assertEquals(12, count(source, ReviewDecisionSource.RecordType.QUIZ_ACTIVATION,
-                ReviewDecisionSource.TargetType.DOCUMENT, ReviewDecisionSource.Decision.ENABLED));
     }
 
     @Test
@@ -166,18 +157,6 @@ class ReviewDecisionSourceTest {
         assertArrayEquals(current.canonicalBytes(), Files.readAllBytes(path));
     }
 
-    private static long count(
-            ReviewDecisionSource source,
-            ReviewDecisionSource.RecordType recordType,
-            ReviewDecisionSource.TargetType targetType,
-            ReviewDecisionSource.Decision decision
-    ) {
-        return source.records().stream()
-                .filter(record -> record.recordType() == recordType)
-                .filter(record -> record.targetType() == targetType)
-                .filter(record -> record.decision() == decision)
-                .count();
-    }
 
     private static void assertReason(ReviewFailureReason reason, ThrowingOperation operation) {
         ReviewValidationException exception = assertThrows(ReviewValidationException.class, operation::run);

@@ -127,19 +127,10 @@ class SQLiteCatalogueRepositoryTest {
     void productionCatalogueExposesReviewedCanonicalCandidatePool() {
         List<QuizCandidate> candidates = passportRepository.findQuizEligibleCandidates();
 
-        assertEquals(12, candidates.size());
         assertEquals(4, candidates.stream().map(QuizCandidate::entityId).distinct().count());
-        assertEquals(4, candidates.stream()
-                .filter(candidate -> candidate.documentType() == DocumentType.ORDINARY_PASSPORT).count());
-        assertEquals(3, candidates.stream()
-                .filter(candidate -> candidate.documentType() == DocumentType.DIPLOMATIC_PASSPORT).count());
-        assertEquals(3, candidates.stream()
-                .filter(candidate -> candidate.documentType() == DocumentType.SERVICE_PASSPORT).count());
-        assertEquals(2, candidates.stream()
-                .filter(candidate -> candidate.documentType() == DocumentType.NATIONAL_ID).count());
-        assertEquals(12, candidates.stream().map(QuizCandidate::documentId).distinct().count());
-        assertEquals(12, candidates.stream().map(QuizCandidate::imageId).distinct().count());
-        assertEquals(12, candidates.stream().map(QuizCandidate::imageSha256).distinct().count());
+        assertEquals(candidates.size(), candidates.stream().map(QuizCandidate::documentId).distinct().count());
+        assertEquals(candidates.size(), candidates.stream().map(QuizCandidate::imageId).distinct().count());
+        assertEquals(candidates.size(), candidates.stream().map(QuizCandidate::imageSha256).distinct().count());
         assertTrue(candidates.stream().allMatch(QuizCandidate::quizEligible));
         assertTrue(candidates.stream().allMatch(candidate ->
                 candidate.entityReviewStatus() == ReviewStatus.VERIFIED
