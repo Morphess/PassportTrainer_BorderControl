@@ -115,12 +115,11 @@ class CrossContinentActivationTest {
         var current = currentRepository();
         var previous = prior.findQuizEligibleCandidates();
         var expanded = current.findQuizEligibleCandidates();
-        assertEquals(15, previous.size());
         Set<String> expected = new HashSet<>(ids(previous));
         expected.addAll(APPROVED);
         assertEquals(expected, ids(expanded));
         assertEquals(previous, expanded.stream().filter(c -> !APPROVED.contains(c.documentId())).toList());
-        assertEquals(7, expanded.stream().map(QuizCandidate::entityId).distinct().count());
+        assertEquals(12, expanded.stream().map(QuizCandidate::entityId).distinct().count());
         assertTrue(expanded.stream().allMatch(QuizCandidate::usable));
         for (String documentId : UNAPPROVED) {
             assertFalse(ids(expanded).contains(documentId));
@@ -166,7 +165,7 @@ class CrossContinentActivationTest {
     }
 
     @Test
-    void asianLearningIsAvailableButDefaultGeneratedModesAndIssuerDistractorsFailClosed() throws Exception {
+    void asianLearningIsAvailableButDefaultGeneratedModesStillFailClosed() throws Exception {
         var repository = currentRepository();
         var learning = new LearningService(repository);
         var generator = new QuizGenerationService(repository, CLOCK);
@@ -176,31 +175,25 @@ class CrossContinentActivationTest {
                 new TrainingConfigurationFactory());
         for (var scope : List.of(WORLD, EUROPE, ASIA)) {
             var actual = availability.findAvailability(scope);
-            assertEquals(scope.equals(WORLD) ? 18 : scope.equals(EUROPE) ? 15 : 3, actual.eligibleDocumentCount());
-            assertEquals(scope.equals(WORLD) ? 7 : scope.equals(EUROPE) ? 4 : 3, actual.eligibleIssuerCount());
+            assertEquals(scope.equals(WORLD) ? 23 : scope.equals(EUROPE) ? 15 : 4, actual.eligibleDocumentCount());
+            assertEquals(scope.equals(WORLD) ? 12 : 4, actual.eligibleIssuerCount());
             assertTrue(actual.learningAvailable());
             assertEquals(!scope.equals(ASIA), actual.training().available());
             assertEquals(!scope.equals(ASIA), actual.generatedExamination().available());
             assertEquals(!scope.equals(ASIA), actual.examinationAvailable());
         }
-        assertEquals(APPROVED, learning.findEligibleEntities(ASIA).stream()
+        Set<String> asianDocuments = learning.findEligibleEntities(ASIA).stream()
                 .flatMap(e -> learning.findEligibleDocuments(e.entityId(), ASIA).stream())
-                .map(d -> d.documentId()).collect(Collectors.toSet()));
+                .map(d -> d.documentId()).collect(Collectors.toSet());
+        Set<String> expectedAsian = new HashSet<>(APPROVED);
+        expectedAsian.add("document:0802029fafa6b502181582e3c994b03fe9cd95daf424454db9ca2a6cb3aeff87");
+        assertEquals(expectedAsian, asianDocuments);
         for (QuizMode mode : List.of(QuizMode.TRAINING, QuizMode.EXAMINATION)) {
             var failure = assertThrows(QuizGenerationException.class,
                     () -> generator.generate(request(ASIA, mode, mode == QuizMode.TRAINING ? 5 : 10,
                             QuizQuestionType.generatedTypes(), 0)));
             assertEquals(QuizGenerationFailureReason.INSUFFICIENT_ELIGIBLE_DATA, failure.reason());
-            assertEquals(3, failure.availableCandidateCount());
-        }
-        for (QuizQuestionType type : List.of(QuizQuestionType.PASSPORT_TO_COUNTRY, QuizQuestionType.COUNTRY_TO_PASSPORT)) {
-            assertEquals(QuizGenerationFailureReason.INSUFFICIENT_DISTRACTORS,
-                    assertThrows(QuizGenerationException.class,
-                            () -> generator.generate(request(ASIA, QuizMode.TRAINING, 1, Set.of(type), 0))).reason());
-        }
-        for (ContinentCode continent : List.of(ContinentCode.AFRICA, ContinentCode.NORTH_AMERICA,
-                ContinentCode.SOUTH_AMERICA, ContinentCode.OCEANIA)) {
-            assertTrue(learning.findEligibleEntities(GeographicScope.continent(continent)).isEmpty());
+            assertEquals(4, failure.availableCandidateCount());
         }
     }
 

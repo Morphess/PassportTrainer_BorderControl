@@ -889,88 +889,124 @@ class CatalogueUiSmokeTest {
     }
 
     @Test
-    void approvedAsianDocumentsAppearInLearningWithoutEnablingUnsupportedGeneratedModes() throws Exception {
-        Path database = temporaryDirectory.resolve("approved-asia.sqlite");
+    void globallyApprovedDocumentsAppearInScopedLearningWithoutEnablingSparseGeneratedModes() throws Exception {
+        Path database = temporaryDirectory.resolve("approved-global.sqlite");
         CatalogueTestSupport.importCatalogue(database);
         var catalogue = CatalogueApplicationContext.openReadOnly(database);
-        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("approved-asia-app.sqlite"));
+        var application = ApplicationDatabaseContext.open(temporaryDirectory.resolve("approved-global-app.sqlite"));
         var coordinator = sessionCoordinator(catalogue);
-        var approved = java.util.Set.of(
-                "document:3a878f38014475eeb719de45ac17e4148d3999e4fe95fcf0bc7a5d95f8d35ea6",
-                "document:c4f74f9c50e5f466ce1f1cfef13756784df784040132c6b99f7cc87ea7410888",
-                "document:7335bb493bead9be0c3d2e8d5a8d17e3e167d9a4367b8b42db1bd35c08a651a1");
+        var expectedDocuments = Map.of(
+                ContinentCode.ASIA, java.util.Set.of(
+                        "document:3a878f38014475eeb719de45ac17e4148d3999e4fe95fcf0bc7a5d95f8d35ea6",
+                        "document:c4f74f9c50e5f466ce1f1cfef13756784df784040132c6b99f7cc87ea7410888",
+                        "document:7335bb493bead9be0c3d2e8d5a8d17e3e167d9a4367b8b42db1bd35c08a651a1",
+                        "document:0802029fafa6b502181582e3c994b03fe9cd95daf424454db9ca2a6cb3aeff87"),
+                ContinentCode.AFRICA, java.util.Set.of(
+                        "document:e1bae473cdb02a79fa33c22816b445a3cbbcbeb7ae29adc4acd45f7c8111736d",
+                        "document:97c8bf5e74c3ed55526ed614ca76adc6d377579b24bc24deac1bb4d5dd41d723"),
+                ContinentCode.NORTH_AMERICA, java.util.Set.of(
+                        "document:4ae2b49b12322a2f2f1c73a765660d9d86e495a38d84edff46fba2b1fcbf101a"),
+                ContinentCode.SOUTH_AMERICA, java.util.Set.of(
+                        "document:b6dc2a37471c6c78c74c6ddd5c98afdfd3be5ee9022478368b2deaf9e05aab26"));
         AtomicReference<Stage> stage = new AtomicReference<>();
         AtomicReference<Parent> home = new AtomicReference<>();
         AtomicReference<Parent> selection = new AtomicReference<>();
-        List<LearningEntityPresentation> entities = new ArrayList<>();
-        java.util.Set<String> displayed = new java.util.HashSet<>();
         try {
             onFxThread(() -> {
                 stage.set(new Stage());
                 var navigation = new NavigationService(stage.get(), RESOURCES,
                         mapFactory(catalogue, application, coordinator, ignored -> true, false));
                 navigation.show(View.START);
+                stage.get().setWidth(1366);
+                stage.get().setHeight(768);
                 stage.get().show();
                 home.set(stage.get().getScene().getRoot());
-                assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 7, 18, 0),
+                assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 12, 23, 0),
                         control(home.get(), "#countsLabel", Label.class).getText());
+                assertFalse(control(home.get(), "#learningButton", Button.class).isDisabled());
+                assertFalse(control(home.get(), "#trainingButton", Button.class).isDisabled());
+                assertFalse(control(home.get(), "#examinationButton", Button.class).isDisabled());
                 control(home.get(), "#scopeEUROPE", ToggleButton.class).fire();
                 assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 4, 15, 0),
                         control(home.get(), "#countsLabel", Label.class).getText());
                 assertFalse(control(home.get(), "#trainingButton", Button.class).isDisabled());
                 assertFalse(control(home.get(), "#examinationButton", Button.class).isDisabled());
-                control(home.get(), "#scopeASIA", ToggleButton.class).fire();
-                assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 3, 3, 0),
-                        control(home.get(), "#countsLabel", Label.class).getText());
-                assertFalse(control(home.get(), "#learningButton", Button.class).isDisabled());
-                for (String id : List.of("#trainingButton", "#examinationButton")) {
-                    Button button = control(home.get(), id, Button.class);
-                    assertTrue(button.isDisabled());
-                    assertEquals(RESOURCES.getString("map.scopeModeUnavailable"), button.getTooltip().getText());
-                    button.fire();
-                    assertSame(home.get(), stage.get().getScene().getRoot());
-                }
-                control(home.get(), "#learningButton", Button.class).fire();
-                selection.set(stage.get().getScene().getRoot());
-                ListView<?> entityList = control(selection.get(), "#entityList", ListView.class);
-                entityList.getItems().stream().map(LearningEntityPresentation.class::cast).forEach(entities::add);
             });
-            for (LearningEntityPresentation entity : entities) {
-                var document = catalogue.learningService()
-                        .findEligibleDocuments(entity.entityId(), GeographicScope.continent(ContinentCode.ASIA))
-                        .getFirst();
+            for (var code : List.of(ContinentCode.ASIA, ContinentCode.AFRICA,
+                    ContinentCode.NORTH_AMERICA, ContinentCode.SOUTH_AMERICA)) {
+                var scope = GeographicScope.continent(code);
+                List<LearningEntityPresentation> entities = new ArrayList<>();
+                java.util.Set<String> displayed = new java.util.HashSet<>();
+                int count = expectedDocuments.get(code).size();
                 onFxThread(() -> {
-                    control(selection.get(), "#entityList", ListView.class).getSelectionModel()
-                            .select(entities.indexOf(entity));
-                    control(selection.get(), "#openButton", Button.class).fire();
+                    control(home.get(), "#scope" + code.name(), ToggleButton.class).fire();
+                    assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), count, count, 0),
+                            control(home.get(), "#countsLabel", Label.class).getText());
+                    assertFalse(control(home.get(), "#learningButton", Button.class).isDisabled());
+                    for (String id : List.of("#trainingButton", "#examinationButton")) {
+                        Button button = control(home.get(), id, Button.class);
+                        assertTrue(button.isDisabled());
+                        assertEquals(RESOURCES.getString("map.scopeModeUnavailable"), button.getTooltip().getText());
+                        button.fire();
+                        assertSame(home.get(), stage.get().getScene().getRoot());
+                    }
+                    control(home.get(), "#learningButton", Button.class).fire();
+                    selection.set(stage.get().getScene().getRoot());
+                    ListView<?> entityList = control(selection.get(), "#entityList", ListView.class);
+                    entityList.getItems().stream()
+                            .map(LearningEntityPresentation.class::cast).forEach(entities::add);
+                    assertEquals(count, entities.size());
                 });
-                awaitFxCondition(() -> {
-                    Image image = control(stage.get().getScene().getRoot(), "#passportImageView", ImageView.class)
-                            .getImage();
-                    return image != null && (image.isError() || image.getProgress() >= 1.0);
-                });
+                for (LearningEntityPresentation entity : entities) {
+                    var document = catalogue.learningService().findEligibleDocuments(entity.entityId(), scope).getFirst();
+                    onFxThread(() -> {
+                        control(selection.get(), "#entityList", ListView.class).getSelectionModel()
+                                .select(entities.indexOf(entity));
+                        control(selection.get(), "#openButton", Button.class).fire();
+                    });
+                    awaitFxCondition(() -> {
+                        Image image = control(stage.get().getScene().getRoot(), "#passportImageView", ImageView.class)
+                                .getImage();
+                        return image != null && (image.isError() || image.getProgress() >= 1.0);
+                    });
+                    onFxThread(() -> {
+                        Parent browser = stage.get().getScene().getRoot();
+                        browser.applyCss();
+                        browser.layout();
+                        assertTrue(displayed.add(document.documentId()), "No duplicate canonical document");
+                        assertTrue(expectedDocuments.get(code).contains(document.documentId()));
+                        assertEquals(entity.displayName(), control(browser, "#headingLabel", Label.class).getText());
+                        assertEquals(RESOURCES.getString("geography.continent." + code.name()),
+                                control(browser, "#scopeContextLabel", Label.class).getText());
+                        ImageView imageView = control(browser, "#passportImageView", ImageView.class);
+                        assertFalse(imageView.getImage().isError());
+                        assertTrue(imageView.isPreserveRatio());
+                        assertTrue(imageView.getFitWidth() > 190 && imageView.getFitHeight() > 135,
+                                "Learning uses the document viewport, not old option thumbnails");
+                        assertEquals(MessageFormat.format(RESOURCES.getString("learning.documentCounter"), 1, 1),
+                                control(browser, "#documentCounterLabel", Label.class).getText());
+                        control(browser, "#backButton", Button.class).fire();
+                        assertSame(selection.get(), stage.get().getScene().getRoot());
+                    });
+                }
                 onFxThread(() -> {
-                    Parent browser = stage.get().getScene().getRoot();
-                    displayed.add(document.documentId());
-                    assertTrue(approved.contains(document.documentId()));
-                    assertEquals(entity.displayName(), control(browser, "#headingLabel", Label.class).getText());
-                    ImageView imageView = control(browser, "#passportImageView", ImageView.class);
-                    assertFalse(imageView.getImage().isError());
-                    assertTrue(imageView.isPreserveRatio());
-                    assertTrue(imageView.getImage().getWidth() > 0 && imageView.getImage().getHeight() > 0,
-                            "Approved source must actually decode before leaving its document view");
-                    assertEquals(MessageFormat.format(RESOURCES.getString("learning.documentCounter"), 1, 1),
-                            control(browser, "#documentCounterLabel", Label.class).getText());
-                    control(browser, "#backButton", Button.class).fire();
-                    assertSame(selection.get(), stage.get().getScene().getRoot());
+                    assertEquals(expectedDocuments.get(code), displayed);
+                    control(selection.get(), "#backButton", Button.class).fire();
+                    assertSame(home.get(), stage.get().getScene().getRoot());
+                    assertTrue(control(home.get(), "#scope" + code.name(), ToggleButton.class).isSelected());
+                    assertTrue(coordinator.session().isEmpty());
                 });
             }
             onFxThread(() -> {
-                assertEquals(approved, displayed);
-                control(selection.get(), "#backButton", Button.class).fire();
-                assertSame(home.get(), stage.get().getScene().getRoot());
-                assertTrue(control(home.get(), "#scopeASIA", ToggleButton.class).isSelected());
-                assertTrue(coordinator.session().isEmpty());
+                control(home.get(), "#scopeOCEANIA", ToggleButton.class).fire();
+                assertEquals(MessageFormat.format(RESOURCES.getString("map.scopeCounts"), 0, 0, 0),
+                        control(home.get(), "#countsLabel", Label.class).getText());
+                for (String id : List.of("#learningButton", "#trainingButton", "#examinationButton")) {
+                    Button button = control(home.get(), id, Button.class);
+                    assertTrue(button.isDisabled());
+                    button.fire();
+                    assertSame(home.get(), stage.get().getScene().getRoot());
+                }
             });
         } finally {
             if (stage.get() != null) onFxThread(stage.get()::close);

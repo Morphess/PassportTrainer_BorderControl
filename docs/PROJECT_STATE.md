@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after Stage 14J.2C-C controlled, human-approved Asian catalogue activation, on the evidence-backed review, catalogue-media selection, responsive learner, map-centric navigation and geographic/V009 foundations. It distinguishes implemented behavior from architectural contracts and planned work.
+This document records the repository state after Stage 14J.2D-B controlled, human-approved global catalogue activation, on the evidence-backed review, catalogue-media selection, responsive learner, map-centric navigation and geographic/V009 foundations. Five approved records are enabled; the historical South African specimen is held pending safe edition disclosure. It distinguishes implemented behavior from architectural contracts and planned work.
 
 ### Current technical baseline
 
@@ -58,8 +58,8 @@ This document records the repository state after Stage 14J.2C-C controlled, huma
 - A deterministic transactional importer that consumes the independently validated Stage 5 manifest plus the validated Stage 10 review source, fails before mutation on stale review data, and produces a post-import validated logical catalogue fingerprint.
 - Working `SQLiteContinentRepository`, `SQLiteCountryRepository`, and `SQLitePassportRepository` implementations behind repository boundaries, with canonical `String` IDs, alternate geography, review status, aggregate entity document counts, image counts, and a prepared quiz-candidate query restricted to fully verified, known-type, quiz-eligible, non-duplicate records.
 - A non-JavaFX `CatalogueApplicationContext` that validates a read-only catalogue and wires all three SQLite repositories into `ContinentService`, `CountryService`, `PassportService`, and `QuizGenerationService`.
-- A deterministic generated schema-version-2 development catalogue at `data/passport-catalogue/passport-catalogue.sqlite`; its current ordered logical SHA-256 is `82dc9658fc730af05ee789f1cc0b644f827fb8396f9b779c5e5e2d94e9281850`.
-- A canonical version-controlled `data/passport-review/review-decisions.tsv` source with stable entity/document/image IDs, separate review and activation records, per-target schema-version-1 SHA-256 fingerprints and strict drift validation. Stage 14J.2B preserved the original 40 decisions and added eleven decisions. Stage 14J.2C-C preserves all 51 prior decisions and adds nine independent entity/document/image verifications plus three explicit activations, producing 18 eligible canonical documents across seven issuers.
+- A deterministic generated schema-version-2 development catalogue at `data/passport-catalogue/passport-catalogue.sqlite`; its current ordered logical SHA-256 is `917ed20b6ee7ec423bce9b3613a105ae56f85e54af3349c3b6e5504a1013aaff`.
+- A canonical version-controlled `data/passport-review/review-decisions.tsv` source with stable entity/document/image IDs, separate review and activation records, per-target schema-version-1 SHA-256 fingerprints and strict drift validation. Stage 14J.2D-B preserves all 63 prior decisions and adds fifteen independent entity/document/image verifications plus five explicit activations, producing 23 eligible canonical documents across twelve issuers.
 - A non-JavaFX editorial `PassportReviewTool` supporting pending/reviewed listing, complete target inspection, single-target review decisions, explicit activation/deactivation, validation, reporting, and atomic compare-and-replace mutation without bulk approval commands.
 - Portable runtime location configuration through `passporttrainer.catalogue.path`, `passporttrainer.assets.root`, `passporttrainer.application.database.path`, and `passporttrainer.application.media.root`; writable defaults use `%LOCALAPPDATA%\PassportTrainer` on Windows and the XDG user-data location on Linux, with managed media in a separate `media` directory.
 
@@ -213,6 +213,16 @@ Stage 14J.2C-C activates only the three exact canonical images manually confirme
 - The validated canonical rebuild changes only these three entity/document/image effective states, twelve new review/activation rows and review-source metadata. Source hashes, all prior decisions, manifest identities/types, duplicate mappings, the pinned ASIA crosswalk and migrations remain unchanged. Equal-hash noncanonical copies are not enabled.
 - WORLD exposes 18 documents / 7 issuers; EUROPE retains 15 / 4 with identical same-seed Training/Examination output; ASIA exposes exactly the three approved documents / three issuers in Learning. Default ASIA Training (5 questions) and Generated Examination (10) fail normal preflight with `INSUFFICIENT_ELIGIBLE_DATA`; four-option issuer recognition also fails without sufficient distinct distractors. No WORLD fallback, count reduction or generator weakening.
 - Real native FXML/factory smoke renders all three decoded Asian images, shows localized unavailable generated-mode explanations and restores ASIA map context without creating a quiz session. Azerbaijan, Botswana, Burundi, Angola and Algeria remain disabled pending edition evidence; the Irish Passport Card classification conflict remains disabled. No runtime, UI, terminology or schema redesign is included.
+
+Stage 14J.2D-B applies the user's 2026-10-16 approval to five of the six exact dossier identities:
+
+- Cyprus `CYP-AO-04001`, Morocco `MAR-AO-02001`, Namibia diplomatic `NAM-AD-02001`, Belize `BLZ-AO-05001`, and Brazil's 2023 Polícia Federal cover design receive independent entity/document/image verification and explicit activation. Review notes retain authoritative specimen references, distinguish the dated human approval from `codex-gpt-6.1` recorder attribution, and use actual tool execution timestamps.
+- South Africa `ZAF-AO-01001` (1996), suffix `7c41b42d164fa51900f94a1c912e474cc530311a3ca2bf800f43092cab83af7e`, remains held with no new review/activation decisions. Its existing variant/notes contain no historical indicator; Learning has no populated edition disclosure and generated `QuizContent.Document`/presentation cannot convey historical status. Approval of the specimen does not establish current validity. A separately approved trustworthy edition/disclosure capability is required before activation; no metadata rewrite, migration or quiz special case is introduced.
+- The canonical rebuild exposes WORLD 23 documents / 12 issuers, EUROPE 15 / 4, ASIA 4 / 4, AFRICA 2 / 2, NORTH_AMERICA 1 / 1, SOUTH_AMERICA 1 / 1 and OCEANIA 0 / 0. Cyprus follows the existing pinned M49 ASIA mapping, not its source folder.
+- Learning includes only the newly approved canonical catalogue records and prior eligible records; canonical duplicates, the held historical specimen, all incomplete-evidence candidates and the Irish Passport Card conflict remain unavailable. No source images are copied or altered by this activation workflow.
+- Real default Training (5 questions) and Generated Examination (10) preflight succeeds for WORLD/EUROPE and fails typed for every sparse continent. Four Asian issuers allow individual four-option issuer questions, not five/ten-question default sessions; type-specific distractor requirements remain intact. EUROPE same-seed output is unchanged; WORLD legitimately uses the expanded candidate pool.
+- Only the twenty new review rows, their five entity/document/image effective states and catalogue review-source provenance change. Every prior decision remains identical; manifest identities/classifications, duplicate mappings, source bytes, GeographyRegistry, V001–V009 and runtime architecture remain unchanged.
+
 
 
 Stage 11B verification established that:
@@ -435,7 +445,7 @@ Stage 14J.1 established that:
 ### Known technical debt
 
 - Domain records outside the Stage 4C quiz scope still provide limited validation of identifiers, nullability, and value ranges.
-- Human verification currently covers only the bounded 12-document Stage 10A pilot; the remainder of the 521-record catalogue is not quiz-eligible and must not be described as reviewed.
+- Eligibility remains bounded to explicitly reviewed canonical records: 23 of the 521 document records are enabled. Historical South Africa and incomplete/conflicting candidates remain unavailable; the remainder must not be described as verified merely because an image exists.
 - Duplicate suppression uses explicit canonical links and exact SHA-256 equality; visually equivalent re-encodings require a future reviewed data decision.
 - The current read-only catalogue and source assets use configurable filesystem locations; their final Windows installation layout is intentionally deferred to the Windows-release stage.
 - JavaFX smoke tests require a graphical display and validate behavior rather than pixel-perfect screenshots.
@@ -452,7 +462,7 @@ The repeated audit and generated manifest record:
 - 173 physical second-level country/entity directories and 141 normalized source entity names;
 - 139 canonical entity records after explicit alias mergers;
 - 431 unique binary images and 87 exact-duplicate groups, represented by 90 duplicate relationships;
-- Stage 5 manifest/base state remains 462 `AUTO_CLASSIFIED` and 59 `NEEDS_REVIEW` document records; the effective review overlay now enables the original 12-document pilot plus three independently substantiated Stage 14J.2B records;
+- Stage 5 manifest/base state remains 462 `AUTO_CLASSIFIED` and 59 `NEEDS_REVIEW` document records; the effective review overlay enables the original 12-document pilot, three Stage 14J.2B records, three Stage 14J.2C-C records and five Stage 14J.2D-B records;
 - 133 ordinary, 162 diplomatic, 79 service, 146 national-ID, and 1 `UNKNOWN` document-type classifications;
 - inconsistent geography, naming, case, and Unicode retained as source traceability plus versioned correction metadata.
 
@@ -469,4 +479,4 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 
 ### Immediate next step
 
-Stage 14J.2C-C controlled activation is complete for exactly three human-approved Asian documents; the five incomplete-evidence candidates and Irish Passport Card conflict remain disabled. Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging. Further catalogue expansion requires separately bounded authoritative review and explicit approval, not automatic enabling.
+Stage 14J.2D-B controlled activation is complete for five human-approved global documents; the approved historical South African specimen is held until trustworthy historical/edition disclosure exists in learner presentation. Incomplete-evidence candidates and the Irish Passport Card conflict remain disabled. Stage 14K implements normative terminology, followed by Stage 14L integration/hardening and Stage 15 Windows packaging. Further catalogue expansion or historical activation requires separately bounded review and authorization, not automatic enabling.
