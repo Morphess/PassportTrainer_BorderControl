@@ -8,12 +8,14 @@ import ua.passporttrainer.model.DocumentType;
 import ua.passporttrainer.model.ReviewStatus;
 import ua.passporttrainer.service.AdminCatalogueMediaService.Document;
 import ua.passporttrainer.service.AdminCatalogueMediaService.ImageCandidate;
+import ua.passporttrainer.terminology.TerminologyRegistry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CatalogueMediaPresentationMapperTest {
     private final CatalogueMediaPresentationMapper mapper = new CatalogueMediaPresentationMapper(
-            ResourceBundle.getBundle("i18n.messages"));
+            ResourceBundle.getBundle("i18n.messages"), new DocumentTerminologyPresentation(
+                    TerminologyRegistry.defaultRegistry(), ResourceBundle.getBundle("i18n.messages")));
 
     @ParameterizedTest @EnumSource(DocumentType.class)
     void labelsIdentifyIssuerAndVariantWithoutLeakingLegacyCodesOrSourceIdentities(DocumentType type) {

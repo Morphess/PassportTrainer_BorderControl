@@ -19,7 +19,7 @@
     </padding>
     <top>
         <VBox spacing="6.0">
-            <Label fx:id="headingLabel" styleClass="screen-title" text="%details.unavailableHeading" />
+            <Label fx:id="headingLabel" styleClass="screen-title" text="%details.unavailableHeading" wrapText="true" />
             <Label fx:id="metadataLabel" styleClass="support-label" wrapText="true" />
             <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" />
         </VBox>

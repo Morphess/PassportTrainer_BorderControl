@@ -32,6 +32,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import ua.passporttrainer.model.QuizMode;
+import ua.passporttrainer.model.QuizQuestion;
 import ua.passporttrainer.model.GeographicScope;
 import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.image.PassportImageLocator;
@@ -76,6 +77,7 @@ public final class QuestionController {
     private boolean imageFailure;
     private int pendingImages;
     private long imageLoadVersion;
+    private QuizQuestion renderedQuestion;
     private QuizMode mode;
     private Timeline countdown;
     private boolean resultShown;
@@ -375,7 +377,8 @@ public final class QuestionController {
 
         QuestionPresentation presentation;
         try {
-            presentation = presentationMapper.map(sessionCoordinator.currentQuestion());
+            renderedQuestion = sessionCoordinator.currentQuestion();
+            presentation = presentationMapper.map(renderedQuestion);
         } catch (QuizSessionTimedOutException failure) {
             Platform.runLater(this::refreshRemainingTime);
             return;
@@ -635,9 +638,10 @@ public final class QuestionController {
     }
 
     private void showFeedback(QuizAnswerSubmissionResult.Feedback feedback) {
+        String disclosure = presentationMapper.disclosureForFeedback(renderedQuestion);
         feedbackLabel.setText(resources.getString(
                 feedback.correct() ? "training.correct" : "training.incorrect"
-        ));
+        ) + (disclosure.isEmpty() ? "" : "\n" + disclosure));
         feedbackLabel.getStyleClass().add(
                 feedback.correct() ? "feedback-correct" : "feedback-incorrect"
         );

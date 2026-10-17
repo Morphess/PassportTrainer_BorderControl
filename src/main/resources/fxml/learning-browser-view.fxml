@@ -15,7 +15,7 @@
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="ua.passporttrainer.controller.LearningBrowserController"
             fx:id="learningRoot"
-            styleClass="screen-root learning-browser">
+            styleClass="screen-root, learning-browser">
     <padding>
         <Insets top="20.0" right="24.0" bottom="20.0" left="24.0" />
     </padding>
@@ -26,7 +26,7 @@
             <Label fx:id="headingLabel" styleClass="screen-title" wrapText="true" text="%learning.unavailableHeading" />
             <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label fx:id="documentTypeLabel" styleClass="section-title" wrapText="true" />
-            <Label fx:id="documentTitleLabel" styleClass="support-label learning-document-title" wrapText="true" />
+            <Label fx:id="documentTitleLabel" styleClass="support-label, learning-document-title" wrapText="true" />
             <Label fx:id="variantLabel" styleClass="support-label" wrapText="true" />
             <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" />
         </VBox>
@@ -36,7 +36,7 @@
         <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER"
                     minWidth="0.0" minHeight="0.0" styleClass="question-scroll">
             <BorderPane.margin><Insets top="16.0" bottom="16.0" /></BorderPane.margin>
-        <StackPane fx:id="imagePane" minHeight="300.0" minWidth="0.0" styleClass="image-panel document-primary">
+        <StackPane fx:id="imagePane" minHeight="300.0" minWidth="0.0" styleClass="image-panel, document-primary">
             <ImageView fx:id="passportImageView" preserveRatio="true" smooth="true" />
             <ProgressIndicator fx:id="loadingIndicator" maxHeight="64.0" maxWidth="64.0" />
         </StackPane>

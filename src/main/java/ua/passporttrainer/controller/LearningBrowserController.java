@@ -12,6 +12,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
@@ -21,6 +22,7 @@ import ua.passporttrainer.image.PassportImageLocator;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.LearningDocumentPresentation;
+import ua.passporttrainer.presentation.DocumentTerminologyPresentation;
 import ua.passporttrainer.model.GeographicScope;
 import ua.passporttrainer.presentation.ScopePresentation;
 import ua.passporttrainer.presentation.ResponsivePresentation;
@@ -35,6 +37,7 @@ public final class LearningBrowserController {
     private final PassportImageLocator imageLocator;
     private final ResourceBundle resources;
     private final ScopePresentation scopePresentation;
+    private final DocumentTerminologyPresentation terminology;
     private GeographicScope scope = GeographicScope.world();
     @FXML private Label scopeContextLabel;
 
@@ -74,12 +77,14 @@ public final class LearningBrowserController {
             NavigationService navigationService,
             LearningService learningService,
             PassportImageLocator imageLocator,
+            DocumentTerminologyPresentation terminology,
             ResourceBundle resources
     ) {
         this.navigationService = Objects.requireNonNull(navigationService, "navigationService");
         this.learningService = Objects.requireNonNull(learningService, "learningService");
         this.imageLocator = Objects.requireNonNull(imageLocator, "imageLocator");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.terminology = Objects.requireNonNull(terminology, "terminology");
         this.scopePresentation = new ScopePresentation(resources);
     }
 
@@ -168,11 +173,11 @@ public final class LearningBrowserController {
 
     private void showCurrentDocument() {
         LearningDocumentPresentation document = documents.get(documentIndex);
-        String documentType = resources.getString(document.documentTypeLabelKey());
+        var label = terminology.document(document.documentId());
         headingLabel.setText(document.entityDisplayName());
-        documentTypeLabel.setText(documentType);
-        boolean meaningfulTitle = !document.title().equalsIgnoreCase(documentType);
-        setOptionalText(documentTitleLabel, meaningfulTitle ? document.title() : "");
+        documentTypeLabel.setText(label.name());
+        documentTypeLabel.setTooltip(label.sourceReference().isEmpty() ? null : new Tooltip(label.sourceReference()));
+        setOptionalText(documentTitleLabel, label.detail());
         setOptionalText(variantLabel, document.hasMeaningfulVariant()
                 ? MessageFormat.format(resources.getString("learning.variant"), document.variant())
                 : "");
@@ -182,8 +187,8 @@ public final class LearningBrowserController {
         passportImageView.setAccessibleText(MessageFormat.format(
                 resources.getString("learning.imageAccessible"),
                 document.entityDisplayName(),
-                documentType,
-                document.title()
+                label.name(),
+                label.detail()
         ));
         setError(null);
         updateNavigationControls();

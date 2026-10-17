@@ -250,8 +250,13 @@ class AuthoredRuntimeFoundationTest {
         var version = AuthoredRuntimeTestSupport.publish(context, List.of(AuthoredRuntimeTestSupport.question(
                 context, "Visible prompt", AuthoredQuestionType.IMAGE_BASED, Optional.of(media.mediaId()), Optional.of(media.mediaId()))));
         QuizQuestion question = provider(context).provide(request(version, 3)).questions().getFirst();
-        var mapper = new QuestionPresentationMapper(ResourceBundle.getBundle("i18n.messages"));
+        var resources = ResourceBundle.getBundle("i18n.messages");
+        var mapper = new QuestionPresentationMapper(resources,
+                new ua.passporttrainer.presentation.DocumentTerminologyPresentation(
+                        ua.passporttrainer.terminology.TerminologyRegistry.defaultRegistry(), resources));
         var presentation = mapper.map(question);
+        assertEquals("", mapper.disclosureForFeedback(question),
+                "Managed media identity must not be used to infer catalogue names or overwrite authored text");
         assertEquals(QuestionLayoutKind.AUTHORED_FLEXIBLE, presentation.layout());
         assertEquals("Visible prompt\nChoose one answer", presentation.prompt());
         assertTrue(presentation.subject().mediaLocation().isPresent());

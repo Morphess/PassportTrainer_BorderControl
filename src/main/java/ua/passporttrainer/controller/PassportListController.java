@@ -12,6 +12,7 @@ import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.service.CountryService;
 import ua.passporttrainer.service.PassportService;
+import ua.passporttrainer.presentation.DocumentTerminologyPresentation;
 
 import java.text.MessageFormat;
 import java.util.List;
@@ -25,6 +26,7 @@ public final class PassportListController {
     private final CountryService countryService;
     private final PassportService passportService;
     private final ResourceBundle resources;
+    private final DocumentTerminologyPresentation terminology;
 
     @FXML
     private Label headingLabel;
@@ -39,12 +41,14 @@ public final class PassportListController {
             NavigationService navigationService,
             CountryService countryService,
             PassportService passportService,
+            DocumentTerminologyPresentation terminology,
             ResourceBundle resources
     ) {
         this.navigationService = Objects.requireNonNull(navigationService, "navigationService");
         this.countryService = Objects.requireNonNull(countryService, "countryService");
         this.passportService = Objects.requireNonNull(passportService, "passportService");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.terminology = Objects.requireNonNull(terminology, "terminology");
     }
 
     @FXML
@@ -58,6 +62,7 @@ public final class PassportListController {
             @Override
             protected void updateItem(PassportDocument document, boolean empty) {
                 super.updateItem(document, empty);
+                setWrapText(true);
                 setText(empty || document == null ? null : documentText(document));
             }
         });
@@ -108,13 +113,14 @@ public final class PassportListController {
     }
 
     private String documentText(PassportDocument document) {
+        var label = terminology.document(document.id());
         return MessageFormat.format(
                 resources.getString("passports.documentItem"),
-                document.title(),
-                resources.getString("documentType." + document.documentType().name()),
+                label.name(),
+                label.category(),
                 resources.getString("reviewStatus." + document.reviewStatus().name()),
                 document.imageCount()
-        );
+        ) + "\n" + label.detail();
     }
 
     private void showMessage(String key) {

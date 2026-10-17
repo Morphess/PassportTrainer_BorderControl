@@ -13,6 +13,8 @@ import ua.passporttrainer.presentation.AssessmentPresentationMapper;
 import ua.passporttrainer.presentation.AssessmentQuestionPresentationMapper;
 import ua.passporttrainer.presentation.QuestionBankPresentationMapper;
 import ua.passporttrainer.presentation.QuestionPresentationMapper;
+import ua.passporttrainer.presentation.DocumentTerminologyPresentation;
+import ua.passporttrainer.terminology.TerminologyRegistry;
 import ua.passporttrainer.presentation.QuizGenerationFailureFormatter;
 import ua.passporttrainer.presentation.UserResultsPresentationMapper;
 import ua.passporttrainer.service.AccountSessionService;
@@ -48,6 +50,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     private final TrainingConfigurationFactory trainingConfigurationFactory;
     private final Optional<ua.passporttrainer.service.ScopeAvailabilityService> scopeAvailabilityService;
     private final QuestionPresentationMapper questionPresentationMapper;
+    private final DocumentTerminologyPresentation documentTerminology;
     private final QuizGenerationFailureFormatter trainingFailureFormatter;
     private final QuizGenerationFailureFormatter examinationFailureFormatter;
     private final ExaminationConfigurationFactory examinationConfigurationFactory;
@@ -97,7 +100,8 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                         new ua.passporttrainer.service.GeneratedQuestionSetProvider(
                                 catalogueContext.quizGenerationService()),
                         publishedAssessments, trainingConfigurationFactory));
-        this.questionPresentationMapper = new QuestionPresentationMapper(resources);
+        this.documentTerminology = new DocumentTerminologyPresentation(TerminologyRegistry.defaultRegistry(), resources);
+        this.questionPresentationMapper = new QuestionPresentationMapper(resources, documentTerminology);
         this.userResultsPresentationMapper = new UserResultsPresentationMapper(resources);
         this.trainingFailureFormatter = new QuizGenerationFailureFormatter(
                 resources, QuizMode.TRAINING
@@ -271,7 +275,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     dependencies.mediaService(), context.countryService(), context.passportService(),
                     ua.passporttrainer.geography.GeographyRegistry.defaultRegistry(), imageLocator);
             return new CatalogueMediaPickerController(navigationService, catalogueMediaService,
-                    new ua.passporttrainer.presentation.CatalogueMediaPresentationMapper(resources), resources);
+                    new ua.passporttrainer.presentation.CatalogueMediaPresentationMapper(resources, documentTerminology), resources);
         }
         if (controllerType == AssessmentListController.class) {
             AdminAssessmentUiDependencies dependencies = requireAssessmentUiDependencies();
@@ -309,7 +313,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         }
         if (controllerType == LearningBrowserController.class) {
             return new LearningBrowserController(
-                    navigationService, context.learningService(), imageLocator, resources
+                    navigationService, context.learningService(), imageLocator, documentTerminology, resources
             );
         }
         if (controllerType == TrainingConfigurationController.class) {
@@ -365,12 +369,12 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         }
         if (controllerType == PassportListController.class) {
             return new PassportListController(
-                    navigationService, context.countryService(), context.passportService(), resources
+                    navigationService, context.countryService(), context.passportService(), documentTerminology, resources
             );
         }
         if (controllerType == PassportDetailsController.class) {
             return new PassportDetailsController(
-                    navigationService, context.passportService(), imageLocator, resources
+                    navigationService, context.passportService(), imageLocator, documentTerminology, resources
             );
         }
         throw new IllegalArgumentException("Unsupported FXML controller: " + controllerType.getName());

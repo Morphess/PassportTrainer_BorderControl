@@ -55,7 +55,9 @@
                                minHeight="-Infinity" wrapText="true" />
                         <Label fx:id="reviewLabel" styleClass="support-label" maxWidth="Infinity"
                                minHeight="-Infinity" wrapText="true" />
-                        <StackPane fx:id="previewPane" minWidth="0.0" minHeight="330.0" prefHeight="600.0"
+                        <Label fx:id="terminologyLabel" styleClass="support-label" maxWidth="Infinity"
+                               minHeight="-Infinity" wrapText="true" visible="false" managed="false" />
+                        <StackPane fx:id="previewPane" minWidth="0.0" minHeight="360.0" prefHeight="600.0"
                                    styleClass="image-panel, document-primary" VBox.vgrow="ALWAYS">
                             <ImageView fx:id="previewImageView" preserveRatio="true" smooth="true" />
                             <ProgressIndicator fx:id="previewLoadingIndicator" maxWidth="52.0" maxHeight="52.0"

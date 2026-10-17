@@ -14,6 +14,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
@@ -58,6 +59,7 @@ public final class CatalogueMediaPickerController {
     @FXML private ImageView previewImageView;
     @FXML private ProgressIndicator previewLoadingIndicator;
     @FXML private Label selectionLabel;
+    @FXML private Label terminologyLabel;
     @FXML private Label reviewLabel;
     @FXML private Label statusLabel;
     @FXML private Button importButton;
@@ -86,6 +88,8 @@ public final class CatalogueMediaPickerController {
         imageList.setCellFactory(ignored -> new ImageCell());
         imageList.setPlaceholder(new Label(resources.getString("catalogueMedia.chooseDocument")));
         ResponsivePresentation.bindDocument(previewImageView, previewPane);
+        terminologyLabel.managedProperty().bind(terminologyLabel.visibleProperty());
+        terminologyLabel.visibleProperty().bind(terminologyLabel.textProperty().isNotEmpty());
         previewImageView.setAccessibleText(resources.getString("catalogueMedia.previewAccessible"));
         scopeComboBox.valueProperty().addListener((observable, previous, current) -> refreshIssuers());
         issuerComboBox.valueProperty().addListener((observable, previous, current) -> refreshDocuments());
@@ -164,17 +168,24 @@ public final class CatalogueMediaPickerController {
         imageList.getItems().clear();
         selectionLabel.setText(resources.getString("catalogueMedia.previewPrompt"));
         reviewLabel.setText("");
+        terminologyLabel.setText("");
+        selectionLabel.setTooltip(null);
         importButton.setDisable(true);
     }
 
     private void showPreview(ImageCandidate candidate) {
         stopPreview();
+        selectionLabel.setTooltip(null);
+        terminologyLabel.setText("");
         if (candidate == null || catalogueMediaRoot.getScene() == null) {
             selectionLabel.setText(resources.getString("catalogueMedia.previewPrompt"));
             reviewLabel.setText("");
             return;
         }
         selectionLabel.setText(presentationMapper.candidateLabel(candidate));
+        String source = presentationMapper.sourceReference(candidate);
+        selectionLabel.setTooltip(source.isEmpty() ? null : new Tooltip(source));
+        terminologyLabel.setText(presentationMapper.candidateDetails(candidate));
         reviewLabel.setText(presentationMapper.reviewLabel(candidate.reviewStatus()));
         try {
             preview = new Image(catalogueMediaService.previewImage(candidate.documentId(), candidate.imageId())

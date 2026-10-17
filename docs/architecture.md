@@ -133,7 +133,7 @@ Map metadata використовує окремий stable `mapRegionId` namesp
 
 Допоміжний `QuizMode` відображає три режими: `LEARNING`, `TRAINING`, `EXAMINATION`.
 
-`DocumentType` має один authoritative contract із рівно такими значеннями:
+`DocumentType` має один serialized internal compatibility contract із рівно такими значеннями:
 
 ```text
 ORDINARY_PASSPORT
@@ -143,9 +143,28 @@ NATIONAL_ID
 UNKNOWN
 ```
 
-Ці значення описують чотири підтверджені dataset-класи та невизначений тип. Початкові назви й псевдоніми на кшталт `ззп`, `ДП`, `СП`, `id` не є enum-значеннями. Окремі `TEMPORARY` або `OTHER` не вводяться без підтверджених продуктових чи dataset-вимог; неоднозначний запис залишається `UNKNOWN` до ручної перевірки.
+Це legacy software-класи, а не універсальні офіційні назви або юридична еквівалентність документів різних держав. Початкові назви й псевдоніми на кшталт `ззп`, `ДП`, `СП`, `id` не є enum-значеннями. Окремі `TEMPORARY` або `OTHER` не вводяться без підтверджених продуктових чи dataset-вимог; неоднозначний запис залишається `UNKNOWN` до ручної перевірки.
 
 Catalogue records використовують stable Stage 5 `String` IDs end-to-end. Це усуває окремий synthetic numeric identity space; `Continent`, `Country`, `PassportDocument`, `PassportImage` та catalogue repository/service lookup methods узгоджені з SQLite `TEXT` keys.
+
+## Normative document terminology — Stage 14K
+
+`ua.passporttrainer.terminology.TerminologyRegistry` — immutable JDK-only read-only registry, revision `TERMINOLOGY_UK_2026_10_16_V1`. `src/main/resources/terminology/registry.properties` pins SHA-256 of `documents-v1.tsv`; runtime loads only packaged UTF-8 data and never fetches cited URLs. Exact canonical document ID resolves issuer identity, unchanged expected legacy type, published original name, Ukrainian name with `OFFICIAL_UK` / `CONTROLLED_TRANSLATION`, source-backed category, authority/references, terminology-check date and optional documented edition/first-issuance/history context. No join by filename, raw enum display name, image resemblance or managed media ID is permitted.
+
+`SOURCE_CONFIRMED` means terminology evidence, not a new catalogue `VERIFIED` decision, activation, physical-document authenticity or current validity. Absent/unconfirmed entries resolve to neutral unconfirmed-name/category wording. Edition is left empty when only the name/category is established; a similar cover is not evidence of an exact series. Registry data is not duplicated into immutable QuestionVersions, AssessmentVersions or stored results.
+
+Source priority: Ukrainian legislation/competent authorities for Ukrainian names; the foreign issuing authority/official legislation for exact foreign designations; public PRADO and applicable ICAO material where appropriate. Ukrainian names follow [Law №5492-VI, articles 13 and 21–24](https://zakon.rada.gov.ua/laws/show/5492-17). [Law №3773-VI](https://zakon.rada.gov.ua/laws/show/3773-17) and the [official DMS compilation](https://dmsu.gov.ua/assets/files/doc/urist_2.pdf) distinguish a foreign passport document from identity documentation generally; [ICAO Doc 9303](https://www.icao.int/publications/doc-series/doc-9303) covers passports and other machine-readable travel documents, not one universal legal identity category. Per-document foreign authority/PRADO references remain in the registry. Controlled Ukrainian translations are explicitly identified, never represented as officially published Ukrainian national names.
+
+`DocumentTerminologyPresentation`, constructor-injected by the sole application controller factory, is the common naming boundary for Learning, Catalogue/list/details, Admin catalogue media and `QuestionPresentationMapper`. Original names, translation status and sourced model context are readable metadata; authorities/citations/check dates are passive-view tooltips. Admin picker choices remain compact; detailed terminology has a separate wrapped metadata block, with scrolling rather than thumbnail-sized preview fallback.
+
+Generated classification answers describe existing functional groups, not exact national legal names or identical border-crossing rights. The retained ordinary-type group is described as an international-travel passport without diplomatic/service status; `FIND_ORDINARY_PASSPORT` explicitly asks for that purpose. This matters because the exact statutory “паспорт громадянина України” is a national identity document, not the distinct “паспорт громадянина України для виїзду за кордон”. Acceptance of an identity card for some journeys does not rename it a passport. All four strategy codes, correct-option identities, generator algorithms/seeds/pools and grading remain unchanged.
+
+Pre-answer subject/option captions, inspection titles and accessibility metadata stay neutral. Names and model context resolve only for coordinator-authorized Training feedback; Examination keeps no-feedback semantics. An unconditional source-independent question notice explains that educational images may depict historical models and do not prove individual validity, so it cannot identify a historical/correct option. Authored prompt/option text and managed-media references remain literal/opaque; names are not inferred from imported image bytes or retrofitted into published authoring history.
+
+Historical status is orthogonal to document category: a documented model/first-issuance date is neither an expiry date nor proof that an individual document is valid/invalid today. The held [South African PRADO ZAF-AO-01001 model](https://www.consilium.europa.eu/prado/en/ZAF-AO-01001/index.html) has explicit historical context and unknown-individual-validity wording. Passive views and permitted feedback can now disclose that context safely. Activation still requires separate approval and all normal review/fingerprint/canonicality/runtime gates; this capability does not enable it.
+
+The held Irish record is named [Passport Card by DFA](https://www.ireland.ie/en/dfa/passports/passport-card/). Its registry category/recommendation is `PASSPORT_CARD`, while its actual persisted `DocumentType.NATIONAL_ID` remains unchanged; an explicit localized conflict identifies the existing classification instead of silently reinterpreting it. It stays disabled. A separate correction proposal must first authorize an additive `DocumentType.PASSPORT_CARD` contract and specific metadata correction, audit exact identity/fingerprint/SQLite-check/consumer impact, and define preservation of previous review history before any newly fingerprinted review or later activation. Any required schema adjustment must be separately designed/approved; Stage 14K creates no migration and rewrites no manifest/review identities.
+
 
 ## Canonical manifest tooling
 
@@ -237,7 +256,7 @@ Controller не будує filesystem paths і не сканує source collecti
 
 ### ADMIN catalogue-media selection — Stage 14J.1
 
-`AdminCatalogueMediaService` поєднує existing read-only `CountryService`/`PassportService`, canonical `GeographyRegistry` та `PassportImageLocator` із authoritative `AdminMediaService` access/import boundary. Picker приймає тільки exact catalogue document/image identities; paths, filenames, hashes та enum names не є UI labels. Catalogue presentation mapper використовує controlled existing safe labels і neutral fallback до Stage 14K; unreviewed status показується явно, eligibility джерела не змінюється.
+`AdminCatalogueMediaService` поєднує existing read-only `CountryService`/`PassportService`, canonical `GeographyRegistry` та `PassportImageLocator` із authoritative `AdminMediaService` access/import boundary. Picker приймає тільки exact catalogue document/image identities; paths, filenames, hashes та enum names не є UI labels. Catalogue presentation mapper використовує shared source-backed terminology registry та neutral unconfirmed fallback; unreviewed status і naming/classification conflicts показуються явно, eligibility джерела не змінюється.
 
 Preview і cancel нічого не persist-ять. Confirm resolve-ить canonical source та запускає той самий staged decoded PNG/JPEG/size/dimension/SHA pipeline, із перевіркою registered catalogue fingerprint до metadata persistence. Результат — immutable managed copy та normal `UPLOADED_FILE` media identity; QuestionVersion/QuestionOption не зберігають source absolute paths. Runtime authored media залежить від retained managed copy, не від lifetime catalogue assets. PC import, compensation, duplicates, archive/history та immutable next-version semantics збережено; schema лишається V009.
 

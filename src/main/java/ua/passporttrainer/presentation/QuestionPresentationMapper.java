@@ -13,9 +13,11 @@ import ua.passporttrainer.model.QuizQuestion;
 public final class QuestionPresentationMapper {
 
     private final ResourceBundle resources;
+    private final DocumentTerminologyPresentation terminology;
 
-    public QuestionPresentationMapper(ResourceBundle resources) {
+    public QuestionPresentationMapper(ResourceBundle resources, DocumentTerminologyPresentation terminology) {
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.terminology = Objects.requireNonNull(terminology, "terminology");
     }
 
     public QuestionPresentation map(QuizQuestion question) {
@@ -38,6 +40,21 @@ public final class QuestionPresentationMapper {
             );
             case AUTHORED_MULTIPLE_CHOICE -> authoredQuestion(question);
         };
+    }
+
+    /** Call only after coordinator-authorized feedback, never while presenting an unanswered question. */
+    public String disclosureForFeedback(QuizQuestion question) {
+        QuizContent.Document document;
+        switch (question.type()) {
+            case PASSPORT_TO_COUNTRY, DOCUMENT_TYPE -> document = (QuizContent.Document) question.subject();
+            case COUNTRY_TO_PASSPORT, FIND_ORDINARY_PASSPORT -> document = question.options().stream()
+                    .filter(option -> option.id().equals(question.correctAnswerId()))
+                    .map(QuizContent.Document.class::cast).findFirst().orElseThrow();
+            case AUTHORED_MULTIPLE_CHOICE -> { return ""; }
+            default -> throw new IllegalArgumentException("Unsupported question type");
+        }
+        var label = terminology.document(document.id());
+        return label.name() + "\n" + label.detail();
     }
 
     private QuestionPresentation authoredQuestion(QuizQuestion question) {
@@ -81,7 +98,7 @@ public final class QuestionPresentationMapper {
                 .map(QuizContent.DocumentTypeValue.class::cast)
                 .map(value -> QuestionOptionPresentation.text(
                         value.id(),
-                        resources.getString("documentType." + value.documentType().name())
+                        terminology.classificationLabel(value.documentType())
                 ))
                 .toList();
         return new QuestionPresentation(

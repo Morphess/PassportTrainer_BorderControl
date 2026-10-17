@@ -8,6 +8,7 @@ import ua.passporttrainer.model.DocumentType;
 import ua.passporttrainer.model.QuizContent;
 import ua.passporttrainer.model.QuizQuestion;
 import ua.passporttrainer.model.QuizQuestionType;
+import ua.passporttrainer.terminology.TerminologyRegistry;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class QuestionPresentationMapperTest {
 
     private static final ResourceBundle RESOURCES = ResourceBundle.getBundle("i18n.messages");
-    private final QuestionPresentationMapper mapper = new QuestionPresentationMapper(RESOURCES);
+    private final QuestionPresentationMapper mapper = new QuestionPresentationMapper(RESOURCES,
+            new DocumentTerminologyPresentation(TerminologyRegistry.defaultRegistry(), RESOURCES));
 
     @Test
     void mapsPassportToCountryAsImageSubjectWithCountryTextOptions() {
@@ -77,10 +79,6 @@ class QuestionPresentationMapperTest {
                         options.stream().map(QuizContent::id).toList(),
                         presentation.options().stream().map(QuestionOptionPresentation::optionId).toList()
                 ),
-                () -> assertEquals(
-                        List.of("Варіант 1", "Варіант 2", "Варіант 3", "Варіант 4"),
-                        presentation.options().stream().map(QuestionOptionPresentation::label).toList()
-                ),
                 () -> assertTrue(presentation.options().stream().allMatch(QuestionOptionPresentation::imageOption)),
                 () -> assertTrue(presentation.options().stream()
                         .map(QuestionOptionPresentation::label)
@@ -111,15 +109,10 @@ class QuestionPresentationMapperTest {
         assertAll(
                 () -> assertEquals(QuestionLayoutKind.IMAGE_SUBJECT_TEXT_OPTIONS, presentation.layout()),
                 () -> assertEquals(subject.imageRelativePath(), presentation.subject().imageRelativePath()),
-                () -> assertEquals(
-                        List.of(
-                                "Національний документ, що посвідчує особу",
-                                "Службовий паспорт",
-                                "Дипломатичний паспорт",
-                                "Звичайний паспорт"
-                        ),
-                        presentation.options().stream().map(QuestionOptionPresentation::label).toList()
-                ),
+                () -> assertEquals(4, presentation.options().stream()
+                        .map(QuestionOptionPresentation::label).distinct().count()),
+                () -> assertEquals(question.options().stream().map(QuizContent::id).toList(),
+                        presentation.options().stream().map(QuestionOptionPresentation::optionId).toList()),
                 () -> assertFalse(presentation.options().stream()
                         .map(QuestionOptionPresentation::label)
                         .anyMatch(label -> label.contains("_")))
@@ -146,14 +139,9 @@ class QuestionPresentationMapperTest {
 
         assertAll(
                 () -> assertEquals(QuestionLayoutKind.TEXT_SUBJECT_IMAGE_OPTIONS, presentation.layout()),
-                () -> assertEquals("Оберіть звичайний паспорт", presentation.subject().text()),
                 () -> assertEquals(
                         options.stream().map(QuizContent::id).toList(),
                         presentation.options().stream().map(QuestionOptionPresentation::optionId).toList()
-                ),
-                () -> assertEquals(
-                        List.of("Варіант 1", "Варіант 2", "Варіант 3", "Варіант 4"),
-                        presentation.options().stream().map(QuestionOptionPresentation::label).toList()
                 ),
                 () -> assertTrue(presentation.options().stream().allMatch(QuestionOptionPresentation::imageOption))
         );

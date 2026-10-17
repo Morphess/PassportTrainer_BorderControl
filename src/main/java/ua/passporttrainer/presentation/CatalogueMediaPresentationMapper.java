@@ -4,26 +4,35 @@ import java.text.MessageFormat;
 import java.util.Objects;
 import java.util.ResourceBundle;
 
-import ua.passporttrainer.model.DocumentType;
 import ua.passporttrainer.model.ReviewStatus;
 import ua.passporttrainer.service.AdminCatalogueMediaService.Document;
 import ua.passporttrainer.service.AdminCatalogueMediaService.ImageCandidate;
 
-/** Picker labels are independent of source filenames, enum names and pending normative terminology. */
+/** Catalogue media use the same source-backed terminology as passive learner views. */
 public final class CatalogueMediaPresentationMapper {
     private final ResourceBundle resources;
+    private final DocumentTerminologyPresentation terminology;
 
-    public CatalogueMediaPresentationMapper(ResourceBundle resources) {
+    public CatalogueMediaPresentationMapper(ResourceBundle resources, DocumentTerminologyPresentation terminology) {
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.terminology = Objects.requireNonNull(terminology, "terminology");
     }
 
     public String documentLabel(Document document) {
-        return documentLabel(document.documentNumber(), document.documentType());
+        return documentLabel(document.documentNumber(), document.documentId());
     }
 
     public String candidateLabel(ImageCandidate image) {
-        return image.issuerName() + "\n" + documentLabel(image.documentNumber(), image.documentType())
+        return image.issuerName() + "\n" + documentLabel(image.documentNumber(), image.documentId())
                 + "\n" + MessageFormat.format(resources.getString("catalogueMedia.imageLabel"), image.imageNumber());
+    }
+
+    public String sourceReference(ImageCandidate image) {
+        return terminology.document(image.documentId()).sourceReference();
+    }
+
+    public String candidateDetails(ImageCandidate image) {
+        return terminology.document(image.documentId()).detail();
     }
 
     public String reviewLabel(ReviewStatus status) {
@@ -32,14 +41,8 @@ public final class CatalogueMediaPresentationMapper {
                 : review + "\n" + resources.getString("catalogueMedia.unreviewedNotice");
     }
 
-    private String documentLabel(int number, DocumentType type) {
-        String labelKey = switch (Objects.requireNonNull(type, "type")) {
-            case DIPLOMATIC_PASSPORT -> "documentType.DIPLOMATIC_PASSPORT";
-            case SERVICE_PASSPORT -> "documentType.SERVICE_PASSPORT";
-            case NATIONAL_ID -> "documentType.NATIONAL_ID";
-            default -> "catalogueMedia.documentSample";
-        };
-        return MessageFormat.format(resources.getString("catalogueMedia.documentLabel"),
-                number, resources.getString(labelKey));
+    private String documentLabel(int number, String documentId) {
+        var label = terminology.document(documentId);
+        return MessageFormat.format(resources.getString("catalogueMedia.documentLabel"), number, label.name());
     }
 }

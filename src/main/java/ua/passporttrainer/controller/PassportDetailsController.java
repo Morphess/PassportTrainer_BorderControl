@@ -5,6 +5,7 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
@@ -13,6 +14,7 @@ import ua.passporttrainer.model.PassportDocument;
 import ua.passporttrainer.model.PassportImage;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.service.PassportService;
+import ua.passporttrainer.presentation.DocumentTerminologyPresentation;
 
 import java.net.URI;
 import java.text.MessageFormat;
@@ -27,6 +29,7 @@ public final class PassportDetailsController {
     private final PassportService passportService;
     private final PassportImageLocator imageLocator;
     private final ResourceBundle resources;
+    private final DocumentTerminologyPresentation terminology;
 
     private List<PassportImage> images = List.of();
     private int imageIndex = -1;
@@ -54,12 +57,14 @@ public final class PassportDetailsController {
             NavigationService navigationService,
             PassportService passportService,
             PassportImageLocator imageLocator,
+            DocumentTerminologyPresentation terminology,
             ResourceBundle resources
     ) {
         this.navigationService = Objects.requireNonNull(navigationService, "navigationService");
         this.passportService = Objects.requireNonNull(passportService, "passportService");
         this.imageLocator = Objects.requireNonNull(imageLocator, "imageLocator");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.terminology = Objects.requireNonNull(terminology, "terminology");
     }
 
     @FXML
@@ -89,12 +94,13 @@ public final class PassportDetailsController {
                 showUnavailable("error.documentMissing");
                 return;
             }
-            headingLabel.setText(document.title());
+            var label = terminology.document(document.id());
+            headingLabel.setText(label.name());
+            headingLabel.setTooltip(label.sourceReference().isEmpty() ? null : new Tooltip(label.sourceReference()));
             metadataLabel.setText(MessageFormat.format(
-                    resources.getString("details.metadata"),
-                    resources.getString("documentType." + document.documentType().name()),
+                    resources.getString("details.metadata"), label.category(),
                     resources.getString("reviewStatus." + document.reviewStatus().name())
-            ));
+            ) + "\n" + label.detail());
             images = passportService.findImages(document.id());
             if (images.isEmpty()) {
                 showUnavailable("error.imageMissing");

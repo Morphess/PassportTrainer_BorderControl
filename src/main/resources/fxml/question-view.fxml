@@ -28,7 +28,9 @@
             <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label fx:id="remainingTimeLabel" styleClass="support-label" managed="false" visible="false" />
             <Label fx:id="promptLabel" maxWidth="1800.0" styleClass="question-text, question-prompt" textAlignment="CENTER" wrapText="true" />
-            <Label fx:id="feedbackLabel" styleClass="question-feedback" />
+            <Label fx:id="specimenNoticeLabel" styleClass="support-label" text="%terminology.specimenNotice"
+                   textAlignment="CENTER" wrapText="true" />
+            <Label fx:id="feedbackLabel" styleClass="question-feedback" wrapText="true" />
             <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" />
         </VBox>
         </ScrollPane>
