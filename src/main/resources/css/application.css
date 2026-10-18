@@ -462,3 +462,12 @@
     -fx-min-height: 44px;
     -fx-wrap-text: true;
 }
+
+.learning-browser .split-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+.learning-browser .split-pane-divider {
+    -fx-background-color: #334155;
+    -fx-padding: 0 3px;
+}

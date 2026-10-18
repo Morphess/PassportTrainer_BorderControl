@@ -26,14 +26,15 @@ public final class ScopeAvailabilityService {
     }
     public record ScopeAvailability(GeographicScope scope, String registryRevision,
                                     int eligibleIssuerCount, int eligibleDocumentCount,
-                                    boolean learningAvailable, GeneratedAvailability training,
+                                    int learningImageCount, boolean learningAvailable, GeneratedAvailability training,
                                     GeneratedAvailability generatedExamination, int launchablePublicationCount) {
         public ScopeAvailability {
             Objects.requireNonNull(scope, "scope");
             Objects.requireNonNull(registryRevision, "registryRevision");
             Objects.requireNonNull(training, "training");
             Objects.requireNonNull(generatedExamination, "generatedExamination");
-            if (eligibleIssuerCount < 0 || eligibleDocumentCount < 0 || launchablePublicationCount < 0) {
+            if (eligibleIssuerCount < 0 || eligibleDocumentCount < 0 || learningImageCount < 0
+                    || launchablePublicationCount < 0) {
                 throw new IllegalArgumentException("Counts cannot be negative");
             }
         }
@@ -74,8 +75,9 @@ public final class ScopeAvailabilityService {
         var entities = learningService.findEligibleEntities(scope);
         int documentCount = entities.stream().mapToInt(
                 ua.passporttrainer.presentation.LearningEntityPresentation::documentCount).sum();
+        int learningImageCount = learningService.findImages(scope).size();
         return new ScopeAvailability(scope, geographyRegistry.revision(), entities.size(), documentCount,
-                documentCount > 0, probe(trainingFactory.defaultConfiguration(), scope, policy),
+                learningImageCount, learningImageCount > 0, probe(trainingFactory.defaultConfiguration(), scope, policy),
                 probe(GeneratedComponentDefinition.global(10).configuration(QuizMode.EXAMINATION), scope, policy),
                 publishedQuery.listLaunchableAssessments(scope).size());
     }

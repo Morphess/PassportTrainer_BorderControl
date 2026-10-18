@@ -159,6 +159,7 @@ class GeographicRuntimeTest {
     @Test
     void learningEmptyPoolDoesNotInventCountriesOrDocumentsInAnyScope() {
         PassportRepository repository = new PassportRepository() {
+            @Override public List<ua.passporttrainer.model.LearningImage> findLearningImages() { return List.of(); }
             @Override public Optional<PassportDocument> findById(String id) { return Optional.empty(); }
             @Override public List<PassportDocument> findByCountryId(String id) { return List.of(); }
             @Override public List<PassportImage> findImagesByDocumentId(String id) { return List.of(); }

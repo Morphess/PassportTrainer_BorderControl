@@ -232,6 +232,12 @@ class GeographicGenerationTest {
         private List<QuizCandidate> candidates;
         private Pool(List<QuizCandidate> candidates) { this.candidates = candidates; }
         @Override public List<QuizCandidate> findQuizEligibleCandidates() { return candidates; }
+        @Override public List<LearningImage> findLearningImages() {
+            return candidates.stream().map(c -> new LearningImage(c.entityId(), c.entityDisplayName(),
+                    c.documentId(), c.imageId(), c.imageRelativePath(), c.documentType(), c.documentTitle(), "",
+                    c.entityReviewStatus(), c.documentReviewStatus(), c.imageReviewStatus(), c.quizEligible(),
+                    c.canonicalDocumentId(), c.canonicalImageId())).toList();
+        }
         @Override public Optional<PassportDocument> findById(String id) { return Optional.empty(); }
         @Override public List<PassportDocument> findByCountryId(String id) { return List.of(); }
         @Override public List<PassportImage> findImagesByDocumentId(String id) { return List.of(); }

@@ -253,7 +253,7 @@ public final class StartController {
         countsLabel.setText(availability == null ? "" :
                 MessageFormat.format(resources.getString("map.scopeCounts"),
                         availability.eligibleIssuerCount(), availability.eligibleDocumentCount(),
-                        availability.launchablePublicationCount()));
+                        availability.launchablePublicationCount(), availability.learningImageCount()));
         statusLabel.setText(resources.getString(!catalogueAvailable ? "error.catalogueUnavailable"
                 : availability == null ? "map.scopeQueryFailure"
                 : (!availability.learningAvailable() && !availability.training().available()

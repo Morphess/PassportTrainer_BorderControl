@@ -175,6 +175,7 @@ class LearningServiceTest {
     }
 
     private static final class StubPassportRepository implements PassportRepository {
+        @Override public List<ua.passporttrainer.model.LearningImage> findLearningImages() { return List.of(); }
 
         private final List<QuizCandidate> candidates;
         private final Map<String, PassportDocument> documents = new LinkedHashMap<>();

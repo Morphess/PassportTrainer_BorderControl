@@ -48,6 +48,7 @@ class GeneratedQuestionSetProviderTest {
     }
 
     private static final class CountingRepository implements PassportRepository {
+        @Override public List<ua.passporttrainer.model.LearningImage> findLearningImages() { return List.of(); }
 
         private int readCount;
 

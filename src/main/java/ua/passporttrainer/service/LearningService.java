@@ -12,8 +12,11 @@ import ua.passporttrainer.model.QuizCandidate;
 import ua.passporttrainer.presentation.LearningDocumentPresentation;
 import ua.passporttrainer.presentation.LearningEntityPresentation;
 import ua.passporttrainer.repository.PassportRepository;
+import ua.passporttrainer.model.LearningImage;
+import ua.passporttrainer.model.GeographicScope;
+import ua.passporttrainer.model.GeographicScopePolicy;
 
-/** Provides deterministic passive Learning material from the authoritative eligible-candidate query. */
+/** Full image-level passive Learning and explicitly separate quiz-only country summaries. */
 public final class LearningService {
 
     private static final Comparator<QuizCandidate> CANDIDATE_ORDER = Comparator
@@ -37,6 +40,48 @@ public final class LearningService {
         this.geographyRegistry = Objects.requireNonNull(geographyRegistry, "geographyRegistry");
     }
 
+    /** Every registered image, not deduplicated by document, hash or canonical representative. */
+    public List<LearningDocumentPresentation> findImages(GeographicScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        geographyRegistry.requirePolicy(scope, GeographicScopePolicy.forScope(scope));
+        var allowed = scope.continentCode().map(geographyRegistry::entityIds);
+        return passportRepository.findLearningImages().stream()
+                .filter(image -> allowed.isEmpty() || allowed.orElseThrow().contains(image.entityId()))
+                .sorted(Comparator.comparing(LearningImage::entityDisplayName)
+                        .thenComparing(LearningImage::entityId)
+                        .thenComparingInt(image -> image.documentType().ordinal())
+                        .thenComparing(LearningImage::title)
+                        .thenComparing(LearningImage::documentId)
+                        .thenComparing(LearningImage::imageId))
+                .map(image -> new LearningDocumentPresentation(image.entityId(), image.entityDisplayName(),
+                        image.documentId(), image.imageId(), image.imageRelativePath(),
+                        "documentType." + image.documentType().name(), image.title(), image.variant(),
+                        image.canonicalDocumentId(), image.canonicalImageId(), image.entityReviewStatus(),
+                        image.documentReviewStatus(), image.imageReviewStatus(), image.quizEnabled(),
+                        geographyStatusKey(image.entityId())))
+                .toList();
+    }
+
+    public List<LearningEntityPresentation> findEntities(GeographicScope scope) {
+        Map<String, EntityAccumulator> entities = new LinkedHashMap<>();
+        for (var image : findImages(scope)) entities.computeIfAbsent(image.entityId(),
+                ignored -> new EntityAccumulator(image.entityId(), image.entityDisplayName())).documentCount++;
+        return entities.values().stream().map(entity -> new LearningEntityPresentation(
+                entity.entityId, entity.displayName, entity.documentCount)).toList();
+    }
+
+    public List<LearningDocumentPresentation> findDocuments(String entityId, GeographicScope scope) {
+        Objects.requireNonNull(entityId, "entityId");
+        if (entityId.isBlank()) throw new IllegalArgumentException("entityId must not be blank");
+        return findImages(scope).stream().filter(image -> image.entityId().equals(entityId)).toList();
+    }
+
+    private String geographyStatusKey(String entityId) {
+        return "learning.full.geography." + geographyRegistry.entry(entityId)
+                .map(entry -> entry.review().name()).orElse("UNRESOLVED");
+    }
+
+    /** Quiz-only summary used by Training refinement and scored availability, not Learning visibility. */
     public List<LearningEntityPresentation> findEligibleEntities() {
         return findEligibleEntities(ua.passporttrainer.model.GeographicScope.world());
     }
@@ -61,6 +106,7 @@ public final class LearningService {
         return List.copyOf(result);
     }
 
+    /** Quiz-only canonical document projection for eligibility audits; passive Learning uses findDocuments. */
     public List<LearningDocumentPresentation> findEligibleDocuments(String entityId) {
         return findEligibleDocuments(entityId, ua.passporttrainer.model.GeographicScope.world());
     }
@@ -88,7 +134,10 @@ public final class LearningService {
                     candidate.imageRelativePath(),
                     "documentType." + candidate.documentType().name(),
                     candidate.documentTitle(),
-                    variant
+                    variant,
+                    candidate.canonicalDocumentId(), candidate.canonicalImageId(),
+                    candidate.entityReviewStatus(), candidate.documentReviewStatus(), candidate.imageReviewStatus(),
+                    candidate.quizEligible(), geographyStatusKey(candidate.entityId())
             ));
         }
         return List.copyOf(result);

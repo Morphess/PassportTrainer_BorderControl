@@ -6,6 +6,7 @@ import ua.passporttrainer.model.PassportDocument;
 import ua.passporttrainer.model.PassportImage;
 import ua.passporttrainer.model.ReviewStatus;
 import ua.passporttrainer.model.QuizCandidate;
+import ua.passporttrainer.model.LearningImage;
 import ua.passporttrainer.repository.PassportRepository;
 import ua.passporttrainer.repository.RepositoryAccessException;
 
@@ -21,7 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Reads canonical documents and image metadata from the SQLite reference catalogue. */
+/** Reads document/image metadata, with separate full Learning and strictly eligible quiz selections. */
 public final class SQLitePassportRepository implements PassportRepository {
 
     private static final String SELECT_DOCUMENT = "SELECT d.id, d.entity_id, d.document_type, d.title_uk, "
@@ -108,6 +109,36 @@ public final class SQLitePassportRepository implements PassportRepository {
             }
         } catch (SQLException exception) {
             throw new RepositoryAccessException("Cannot read catalogue images by document ID", exception);
+        }
+    }
+
+    @Override
+    public List<LearningImage> findLearningImages() {
+        String sql = "SELECT e.id AS entity_id, e.display_name_uk, e.review_status AS entity_review_status, "
+                + "d.id AS document_id, d.document_type, d.title_uk, d.variant, "
+                + "d.review_status AS document_review_status, d.quiz_eligible, "
+                + "COALESCE(d.duplicate_of_document_id, d.id) AS canonical_document_id, "
+                + "i.id AS image_id, i.source_relative_path, i.review_status AS image_review_status, "
+                + "COALESCE(i.duplicate_of_image_id, i.id) AS canonical_image_id "
+                + "FROM passport_images i JOIN documents d ON d.id = i.document_id "
+                + "JOIN entities e ON e.id = d.entity_id ORDER BY e.display_name_uk, e.id, d.id, i.id";
+        try (Connection connection = connectionProvider.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet rows = statement.executeQuery()) {
+            List<LearningImage> images = new ArrayList<>();
+            while (rows.next()) images.add(new LearningImage(
+                    rows.getString("entity_id"), rows.getString("display_name_uk"),
+                    rows.getString("document_id"), rows.getString("image_id"),
+                    rows.getString("source_relative_path"), DocumentType.valueOf(rows.getString("document_type")),
+                    rows.getString("title_uk"), rows.getString("variant"),
+                    ReviewStatus.valueOf(rows.getString("entity_review_status")),
+                    ReviewStatus.valueOf(rows.getString("document_review_status")),
+                    ReviewStatus.valueOf(rows.getString("image_review_status")),
+                    rows.getInt("quiz_eligible") == 1, rows.getString("canonical_document_id"),
+                    rows.getString("canonical_image_id")));
+            return List.copyOf(images);
+        } catch (SQLException failure) {
+            throw new RepositoryAccessException("Cannot read registered Learning images", failure);
         }
     }
 

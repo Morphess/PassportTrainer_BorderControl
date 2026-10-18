@@ -718,6 +718,7 @@ class QuizGenerationServiceTest {
     }
 
     private static final class CapturingPassportRepository implements PassportRepository {
+        @Override public List<ua.passporttrainer.model.LearningImage> findLearningImages() { return List.of(); }
 
         private final List<QuizCandidate> candidates;
         private int quizCandidateQueries;

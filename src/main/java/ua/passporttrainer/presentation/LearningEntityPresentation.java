@@ -2,7 +2,7 @@ package ua.passporttrainer.presentation;
 
 import java.util.Objects;
 
-/** Presentation-safe summary of one entity with reviewed Learning material. */
+/** Issuer summary: image count for full Learning; distinct document count for explicitly quiz-only queries. */
 public record LearningEntityPresentation(
         String entityId,
         String displayName,

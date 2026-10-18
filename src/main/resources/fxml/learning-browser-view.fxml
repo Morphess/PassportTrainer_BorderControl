@@ -5,6 +5,9 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ProgressIndicator?>
 <?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.FlowPane?>
@@ -26,21 +29,33 @@
             <Label fx:id="headingLabel" styleClass="screen-title" wrapText="true" text="%learning.unavailableHeading" />
             <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label fx:id="documentTypeLabel" styleClass="section-title" wrapText="true" />
+            <Label fx:id="statusLabel" styleClass="support-label" wrapText="true" />
+            <Label fx:id="geographyLabel" styleClass="support-label" wrapText="true" />
             <Label fx:id="documentTitleLabel" styleClass="support-label, learning-document-title" wrapText="true" />
             <Label fx:id="variantLabel" styleClass="support-label" wrapText="true" />
+            <Label fx:id="identityLabel" styleClass="support-label" wrapText="true" />
             <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" />
         </VBox>
         </ScrollPane>
     </top>
     <center>
-        <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER"
-                    minWidth="0.0" minHeight="0.0" styleClass="question-scroll">
-            <BorderPane.margin><Insets top="16.0" bottom="16.0" /></BorderPane.margin>
-        <StackPane fx:id="imagePane" minHeight="300.0" minWidth="0.0" styleClass="image-panel, document-primary">
-            <ImageView fx:id="passportImageView" preserveRatio="true" smooth="true" />
-            <ProgressIndicator fx:id="loadingIndicator" maxHeight="64.0" maxWidth="64.0" />
-        </StackPane>
-        </ScrollPane>
+        <SplitPane dividerPositions="0.28" minWidth="0.0" minHeight="0.0">
+            <BorderPane.margin><Insets top="12.0" bottom="12.0" /></BorderPane.margin>
+            <VBox spacing="8.0" minWidth="220.0" prefWidth="320.0">
+                <TextField fx:id="imageFilter" promptText="%learning.full.imageFilter"
+                           accessibleText="%learning.full.imageFilter" />
+                <Label fx:id="galleryCountsLabel" styleClass="support-label" wrapText="true" />
+                <ListView fx:id="imageGallery" accessibleText="%learning.full.galleryAccessible"
+                          minHeight="100.0" VBox.vgrow="ALWAYS" />
+            </VBox>
+            <ScrollPane fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER"
+                        minWidth="0.0" minHeight="0.0" styleClass="question-scroll">
+                <StackPane fx:id="imagePane" minHeight="200.0" minWidth="0.0" styleClass="image-panel, document-primary">
+                    <ImageView fx:id="passportImageView" preserveRatio="true" smooth="true" />
+                    <ProgressIndicator fx:id="loadingIndicator" maxHeight="64.0" maxWidth="64.0" />
+                </StackPane>
+            </ScrollPane>
+        </SplitPane>
     </center>
     <bottom>
         <FlowPane alignment="CENTER" hgap="12.0" vgap="8.0" styleClass="quiz-actions">
@@ -52,6 +67,7 @@
             <Button fx:id="nextButton" accessibleText="%learning.nextAccessible"
                     onAction="#showNextDocument" text="%learning.next" />
             <Button fx:id="inspectImageButton" onAction="#inspectImage" text="%imageInspection.open" />
+            <Button fx:id="retryImageButton" onAction="#retryImage" text="%learning.full.retryImage" />
             <Button fx:id="practiceButton" accessibleText="%learning.practiceAccessible"
                     onAction="#practiceCurrentEntity" styleClass="primary-button"
                     text="%learning.practice" />

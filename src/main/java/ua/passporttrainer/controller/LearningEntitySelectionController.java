@@ -10,15 +10,17 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
 import javafx.scene.input.MouseButton;
 import ua.passporttrainer.model.GeographicScope;
 import ua.passporttrainer.presentation.ScopePresentation;
+import ua.passporttrainer.presentation.LearningCataloguePresentation;
 import ua.passporttrainer.navigation.NavigationService;
 import ua.passporttrainer.navigation.View;
 import ua.passporttrainer.presentation.LearningEntityPresentation;
 import ua.passporttrainer.service.LearningService;
 
-/** Selects an entity exclusively from the reviewed Learning pool. */
+/** Selects an issuer from all registered catalogue images, independently of quiz eligibility. */
 public final class LearningEntitySelectionController {
 
     private final NavigationService navigationService;
@@ -26,6 +28,9 @@ public final class LearningEntitySelectionController {
     private final ResourceBundle resources;
     private final ScopePresentation scopePresentation;
     private GeographicScope scope = GeographicScope.world();
+    private List<LearningEntityPresentation> entities = List.of();
+    @FXML private TextField issuerFilter;
+    @FXML private Label countsLabel;
 
     @FXML
     private Label scopeContextLabel;
@@ -77,6 +82,7 @@ public final class LearningEntitySelectionController {
                 openSelectedEntity();
             }
         });
+        issuerFilter.textProperty().addListener((observable, previous, current) -> filterEntities());
         showScope(GeographicScope.world());
     }
 
@@ -99,18 +105,25 @@ public final class LearningEntitySelectionController {
 
     private void loadEntities() {
         try {
-            List<LearningEntityPresentation> entities = learningService.findEligibleEntities(scope);
-            entityList.getItems().setAll(entities);
-            if (entities.isEmpty()) {
-                showMessage("learning.emptyEntities", false);
-            } else {
-                entityList.getSelectionModel().selectFirst();
-                showMessage("learning.selectionNotice", false);
-            }
+            entities = learningService.findEntities(scope);
+            filterEntities();
+            showMessage(entities.isEmpty() ? "learning.emptyEntities" : "learning.selectionNotice", false);
         } catch (RuntimeException exception) {
             entityList.getItems().clear();
             showMessage("error.learningLoad", true);
         }
+    }
+
+    private void filterEntities() {
+        var selected = entityList.getSelectionModel().getSelectedItem();
+        var filtered = LearningCataloguePresentation.filterEntities(entities, issuerFilter.getText());
+        entityList.getItems().setAll(filtered);
+        if (selected != null && filtered.contains(selected)) entityList.getSelectionModel().select(selected);
+        else entityList.getSelectionModel().selectFirst();
+        countsLabel.setText(MessageFormat.format(resources.getString("learning.full.issuerCounts"),
+                filtered.size(), entities.size(),
+                filtered.stream().mapToInt(LearningEntityPresentation::documentCount).sum(),
+                entities.stream().mapToInt(LearningEntityPresentation::documentCount).sum()));
     }
 
     private void showMessage(String key, boolean error) {
