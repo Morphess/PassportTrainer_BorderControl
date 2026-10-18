@@ -1,6 +1,6 @@
 # Passport Trainer project state
 
-This document records the repository state after Stage 14K normative document terminology, on the controlled catalogue activation, responsive learner, map-centric navigation and geographic/V009 foundations. A source-backed offline registry now separates official names, controlled translations and functional quiz classifications. Eligibility is unchanged; the historical South African specimen and Irish Passport Card classification conflict remain held.
+This document records the repository state after Stage 14L final integration and controlled UX/safety hardening, on the normative terminology, controlled catalogue activation, responsive learner, map-centric navigation and geographic/V009 foundations. Eligibility is unchanged; the historical South African specimen and Irish Passport Card classification conflict remain held. Native Windows packaging, installation and DPI certification remain Stage 15 work.
 
 ### Current technical baseline
 
@@ -453,6 +453,17 @@ Stage 14J.1 established that:
 - Catalogue passport images selected by ADMIN are imported into managed media rather than referenced through source filesystem paths. `AdminCatalogueMediaService` resolves exact document/image identities through the read-only catalogue and `PassportImageLocator`; the existing `AdminMediaService` pipeline validates and stages a copy, checks its SHA-256 against the catalogue fingerprint, and compensates failures before leaving usable metadata.
 - Preview/cancel create no managed record. Successful selection returns normal `media_id` links; replacement creates a new immutable QuestionVersion, and historical authored media remains readable independently of subsequent source-catalogue availability. No migration, protected-data rewrite, runtime-provider change or terminology-registry implementation is introduced.
 
+Stage 14L established that:
+
+- Isolated real-application and production-FXML/factory flows cover first-admin/USER/anonymous accounts, all scope counts/availability, scoped Learning, generated Training/Examination, owned account history/statistics, immutable Admin authoring/publications, managed-media failures and retained navigation/deadlines/provenance. The real application reopens its temporary profile with the USER result retained and inaccessible to another account or guest.
+- Reproduced fixes reject writable application-DB paths within passport assets or aliasing the read-only catalogue; validate existing managed destination components before creating descendants through a symlink; render localized fail-closed startup for bad locations/database/geography/terminology without reinitializing a failed registry; and give publication/archive/abandonment confirmations their primary-window owner.
+- Focused regressions cover protected-path aliases, no outside-directory side effects or pending/staged media after rejected import, isolated broken-resource/data-directory startup, repaired-resource restart and owned/cancelled dialog cleanup. An actual permission-denied temporary profile fails closed without creating an application DB; a production read-only JDBC connection rejects writes against an unchanged isolated catalogue copy.
+- Query-outage diagnostics retain a WARNING with safe scope/type information, not raw repository exception messages or nested private causes; the native outage regression checks both retained diagnostics and no private-data leakage.
+- The exact Maven launcher previously could not resolve Argon2/JNA despite passing classpath-based UI tests. Its complete runtime classpath and explicit native-access configuration now support real first-admin hashing/persistence, logout and login; a bounded regression launches the actual Maven child with an isolated profile instead of pinning POM text.
+- Native windowed and maximized behavior is checked on Fedora. All three target logical layouts and two-column/narrow image cards are rendered and inspected, but the available desktop caps larger native client windows; physical full-HD/1440p, Windows DPI, screen-reader and installer checks are not claimed.
+- No migration, eligibility, immutable publication, session/scoring/provenance or protected-data changes are introduced. `docs/INTEGRATION.md` defines the repeatable isolated integration and native Windows release checklist, installation-anchored resource paths, user-data separation and remaining distribution decisions. Existing architectural policies are preserved; no transient MegaMemory update is required.
+
+
 
 ### Known technical debt
 
@@ -491,4 +502,4 @@ Source files must remain unchanged. SQLite catalogue ingestion consumes the cano
 
 ### Immediate next step
 
-Stage 14K is implemented. Stage 14L owns final integration/UX hardening, followed by Stage 15 Windows packaging and native/DPI verification. Historical disclosure is now available, but South African activation and Irish Passport Card classification correction still require separate bounded approval/review; incomplete-evidence candidates remain disabled. No catalogue expansion is implied by terminology-source confirmation.
+Stage 14L integration/hardening is implemented; Stage 15 owns native Windows app-image/installer, installation/upgrade, offline and DPI verification using `docs/INTEGRATION.md`. The Maven JAR is not a Windows distribution. South African activation and Irish Passport Card classification correction still require separate bounded approval/review; incomplete-evidence candidates remain disabled. No catalogue expansion is implied by this integration gate.

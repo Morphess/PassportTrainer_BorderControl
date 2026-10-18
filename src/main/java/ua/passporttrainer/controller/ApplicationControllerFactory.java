@@ -89,10 +89,10 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         this.mapDefinition = mapDefinition;
         this.regionLabels = regionLabels;
         this.mapFailure = mapFailure;
-        this.imageLocator = Objects.requireNonNull(imageLocator, "imageLocator");
+        this.imageLocator = catalogueContext == null ? imageLocator : Objects.requireNonNull(imageLocator, "imageLocator");
         this.resources = Objects.requireNonNull(resources, "resources");
         this.abandonmentConfirmation = abandonmentConfirmation;
-        this.trainingConfigurationFactory = new TrainingConfigurationFactory();
+        this.trainingConfigurationFactory = catalogueContext == null ? null : new TrainingConfigurationFactory();
         this.scopeAvailabilityService = catalogueContext == null ? Optional.empty() : Optional.of(
                 new ua.passporttrainer.service.ScopeAvailabilityService(
                         catalogueContext.learningService(),
@@ -100,8 +100,11 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                         new ua.passporttrainer.service.GeneratedQuestionSetProvider(
                                 catalogueContext.quizGenerationService()),
                         publishedAssessments, trainingConfigurationFactory));
-        this.documentTerminology = new DocumentTerminologyPresentation(TerminologyRegistry.defaultRegistry(), resources);
-        this.questionPresentationMapper = new QuestionPresentationMapper(resources, documentTerminology);
+        // The unavailable surface must not initialize a resource that caused startup to fail.
+        this.documentTerminology = catalogueContext == null ? null
+                : new DocumentTerminologyPresentation(TerminologyRegistry.defaultRegistry(), resources);
+        this.questionPresentationMapper = catalogueContext == null ? null
+                : new QuestionPresentationMapper(resources, documentTerminology);
         this.userResultsPresentationMapper = new UserResultsPresentationMapper(resources);
         this.trainingFailureFormatter = new QuizGenerationFailureFormatter(
                 resources, QuizMode.TRAINING

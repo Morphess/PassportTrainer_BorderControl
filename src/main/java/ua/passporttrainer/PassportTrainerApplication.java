@@ -40,11 +40,12 @@ public final class PassportTrainerApplication extends Application {
     @Override
     public void start(Stage primaryStage) {
         ResourceBundle messages = ResourceBundle.getBundle("i18n.messages");
-        ApplicationLocations locations = ApplicationLocations.fromSystemProperties();
-        PassportImageLocator imageLocator = new FileSystemPassportImageLocator(locations.passportAssetsRoot());
+        PassportImageLocator imageLocator = null;
         ApplicationControllerFactory controllerFactory;
         View initialView = View.START;
         try {
+            ApplicationLocations locations = ApplicationLocations.fromSystemProperties();
+            imageLocator = new FileSystemPassportImageLocator(locations.passportAssetsRoot());
             CatalogueApplicationContext catalogueContext =
                     CatalogueApplicationContext.openReadOnly(locations.cataloguePath());
             GeneratedQuestionSetProvider generatedProvider =
@@ -82,21 +83,21 @@ public final class PassportTrainerApplication extends Application {
                             applicationDatabaseContext.adminQuestionService(),
                             applicationDatabaseContext.adminMediaService(),
                             new JavaFxMediaSourceChooser(messages),
-                            new JavaFxQuestionArchiveConfirmation(messages)
+                            new JavaFxQuestionArchiveConfirmation(messages, primaryStage)
                     )),
                     Optional.of(new AdminAssessmentUiDependencies(
                             applicationDatabaseContext.adminAssessmentService(),
-                            new JavaFxAssessmentActionConfirmation(messages)
+                            new JavaFxAssessmentActionConfirmation(messages, primaryStage)
                     )),
                     imageLocator,
-                    new JavaFxSessionAbandonmentConfirmation(messages),
+                    new JavaFxSessionAbandonmentConfirmation(messages, primaryStage),
                     messages
             );
             initialView = applicationDatabaseContext.accountSessionService()
                     .initialAdministratorRequired()
                     ? View.FIRST_RUN_ADMINISTRATOR
                     : View.LOGIN;
-        } catch (IOException | SQLException | RuntimeException exception) {
+        } catch (IOException | SQLException | RuntimeException | LinkageError exception) {
             controllerFactory = ApplicationControllerFactory.unavailable(
                     exception, imageLocator, messages
             );

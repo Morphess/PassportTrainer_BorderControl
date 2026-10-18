@@ -7,14 +7,17 @@ import java.util.ResourceBundle;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.stage.Window;
 
 /** Localized JavaFX confirmations for assessment publication and archive. */
 public final class JavaFxAssessmentActionConfirmation implements AssessmentActionConfirmation {
 
     private final ResourceBundle resources;
+    private final Window owner;
 
-    public JavaFxAssessmentActionConfirmation(ResourceBundle resources) {
+    public JavaFxAssessmentActionConfirmation(ResourceBundle resources, Window owner) {
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.owner = Objects.requireNonNull(owner, "owner");
     }
 
     @Override
@@ -50,6 +53,7 @@ public final class JavaFxAssessmentActionConfirmation implements AssessmentActio
             String confirmKey
     ) {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.initOwner(owner);
         alert.setTitle(resources.getString(titleKey));
         alert.setHeaderText(resources.getString(headerKey));
         alert.setContentText(content);

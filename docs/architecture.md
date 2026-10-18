@@ -422,16 +422,18 @@ NavigationService ──► Passport List View
 
 Runtime composition:
 
-1. `ApplicationLocations` нормалізує configured catalogue/image/application-DB/managed-media locations, derives platform per-user writable defaults і відхиляє overlap managed media з passport assets;
+1. `ApplicationLocations` нормалізує configured catalogue/image/application-DB/managed-media locations, derives platform per-user writable defaults і відхиляє overlap managed media з passport assets, application DB усередині assets або alias application DB на read-only catalogue (включно з existing symbolic/hard links);
 2. `CatalogueApplicationContext.openReadOnly` перевіряє read-only catalogue version/integrity та створює catalogue/Learning/generation services;
-3. `ApplicationDatabaseContext.open` створює writable application DB/media root, застосовує migrations through V008 та composes services/repositories із явно injected real generated-pool preflight;
+3. `ApplicationDatabaseContext.open` створює writable application DB/media root, застосовує migrations through V009 та composes services/repositories із явно injected real generated-pool preflight;
 4. `PassportTrainerApplication` повторно використовує ті самі generated/authored providers у Hybrid provider і explicit routing;
 5. `PassportTrainerApplication` створює image locator, lifecycle service, application-scoped coordinator, `AdminQuestionBankUiDependencies`, `AdminAssessmentUiDependencies` і controller factory, потім обирає first-run setup для empty user store або login;
 6. composition root routes explicit source definitions to generated/authored/hybrid providers and injects coordinator-owned identity/seed; component providers reuse existing construction, while coordinator alone creates one session;
 7. factory окремо валідовує map resources, constructor-injects account/session/result/Admin services та presentation mappers у supported controllers, а `NavigationService` передає factory кожному `FXMLLoader`;
 8. first-run, login, registration, START, My Results, Question Bank/editor, Assessment Builder/version view, logout/switch та всі mode transitions використовують лише `NavigationService`; controllers не створюють concrete persistence.
 
-Failure to open/migrate the application DB or open/validate the catalogue creates an unavailable factory: START remains loadable and disables catalogue, map, mode, account-dependent, Question Bank та Assessment Builder actions. Failure to load or validate only map resources disables map action but preserves catalogue, Admin and Learning/Training/Examination flows. Service locator і global mutable singleton-об'єкти відсутні.
+Configuration/location validation, application DB open/migration, catalogue validation або mandatory geography/terminology initialization failure creates a fail-closed unavailable factory: START remains loadable and disables catalogue, map, mode, account-dependent, Question Bank та Assessment Builder actions. Unavailable composition does not initialize failed registry-dependent services/mappers again; it shows a localized generic data/resource/permission message without internal paths, and restart after repairing the cause restores normal first-run/login. Base JavaFX/FXML/i18n resources remain mandatory. Failure of only map resources preserves the native selector and catalogue/Admin/learner flows. Service locator і global mutable singleton-об'єкти відсутні.
+
+Stage 14L keeps the existing boundaries: managed directory creation validates each existing real-path component before creating descendants; staged/metadata compensation remains authoritative. Publication/archive/abandonment confirmations receive the primary `Window` explicitly and retain cancellation semantics; image inspection retains its owned nonblocking lifecycle. These checks do not claim protection against hostile concurrent same-user filesystem replacement. `docs/INTEGRATION.md` separates isolated integration evidence, logical layout checks and native Windows/DPI/installation gates.
 
 ## Тестові межі
 

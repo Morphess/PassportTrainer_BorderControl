@@ -277,6 +277,22 @@ class AdminMediaBackendTest {
     }
 
     @Test
+    void rejectedSymlinkDestinationDoesNotCreateOutsideDirectoriesOrLeaveMedia() throws Exception {
+        Path mediaRoot = temporaryDirectory.resolve("symlink-destination-media");
+        ApplicationDatabaseContext context = openAsAdministrator("symlink-destination.sqlite", mediaRoot);
+        Path outside = Files.createDirectories(temporaryDirectory.resolve("outside-managed-root"));
+        Files.createSymbolicLink(mediaRoot.resolve("objects"), outside);
+        Path source = writeImage(temporaryDirectory.resolve("symlink-source.png"), "png", 8, 6);
+
+        assertThrows(ManagedMediaStorageException.class, () -> context.adminMediaService().importImage(source));
+        try (var externalEntries = Files.list(outside); var staging = Files.list(mediaRoot.resolve(".staging"))) {
+            assertEquals(0, externalEntries.count(), "Rejected import must not mutate the outside destination");
+            assertEquals(0, staging.count());
+        }
+        assertTrue(context.mediaRepository().findAll().isEmpty());
+    }
+
+    @Test
     void archivedImportedMediaKeepsHistoricalFileAndQuestionLinks() throws Exception {
         Path mediaRoot = temporaryDirectory.resolve("history-media");
         ApplicationDatabaseContext context = openAsAdministrator("history.sqlite", mediaRoot);

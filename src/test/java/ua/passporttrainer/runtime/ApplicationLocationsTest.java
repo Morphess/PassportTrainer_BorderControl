@@ -2,14 +2,48 @@ package ua.passporttrainer.runtime;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Files;
 
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 @ResourceLock("system-properties")
 class ApplicationLocationsTest {
+    @TempDir Path directory;
+
+    @Test
+    void rejectsWritableDatabaseInsideProtectedPassportTree() throws Exception {
+        Path assets = Files.createDirectories(directory.resolve("passport-assets"));
+        Path database = assets.resolve("application.sqlite");
+        assertThrows(IllegalArgumentException.class, () -> new ApplicationLocations(
+                directory.resolve("catalogue.sqlite"), assets, database, directory.resolve("media")));
+        assertFalse(Files.exists(database));
+    }
+
+    @Test
+    void rejectsWritableCatalogueFileAndItsHardLinkAlias() throws Exception {
+        Path catalogue = Files.writeString(directory.resolve("catalogue.sqlite"), "protected-reference");
+        Path assets = directory.resolve("assets");
+        Path media = directory.resolve("media");
+        assertThrows(IllegalArgumentException.class,
+                () -> new ApplicationLocations(catalogue, assets, catalogue, media));
+        Path alias = Files.createLink(directory.resolve("alias.sqlite"), catalogue);
+        assertThrows(IllegalArgumentException.class,
+                () -> new ApplicationLocations(catalogue, assets, alias, media));
+    }
+
+    @Test
+    void rejectsDatabaseThroughPassportDirectorySymlink() throws Exception {
+        Path assets = Files.createDirectories(directory.resolve("passport-assets"));
+        Path alias = Files.createSymbolicLink(directory.resolve("asset-alias"), assets);
+        assertThrows(IllegalArgumentException.class, () -> new ApplicationLocations(
+                directory.resolve("catalogue.sqlite"), assets, alias.resolve("state.sqlite"), directory.resolve("media")));
+    }
+
 
     @Test
     void usesRepositoryRelativeDevelopmentDefaults() {

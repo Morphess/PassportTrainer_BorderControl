@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -147,14 +148,23 @@ public final class ManagedMediaStorage {
                     "Managed media directory escapes the configured root"
             );
         }
-        Files.createDirectories(normalized);
-        Path realDirectory = normalized.toRealPath();
-        if (!realDirectory.startsWith(mediaRoot)) {
-            throw new ManagedMediaStorageException(
-                    "Managed media directory resolves outside the configured root"
-            );
+        Path current = mediaRoot;
+        for (Path component : mediaRoot.relativize(normalized)) {
+            Path candidate = current.resolve(component);
+            try {
+                Files.createDirectory(candidate);
+            } catch (FileAlreadyExistsException existing) {
+                // Validate an existing component before creating anything below it.
+            }
+            Path realDirectory = candidate.toRealPath();
+            if (!realDirectory.startsWith(mediaRoot) || !Files.isDirectory(realDirectory)) {
+                throw new ManagedMediaStorageException(
+                        "Managed media directory resolves outside the configured root or is not a directory"
+                );
+            }
+            current = realDirectory;
         }
-        return realDirectory;
+        return current;
     }
 
     private static void validateSourceFile(Path source) {

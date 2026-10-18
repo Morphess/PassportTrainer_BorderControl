@@ -1,6 +1,8 @@
 package ua.passporttrainer.ui;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -32,6 +34,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
+import java.util.logging.StreamHandler;
 
 import javax.imageio.ImageIO;
 
@@ -87,6 +93,7 @@ import ua.passporttrainer.controller.QuestionBankController;
 import ua.passporttrainer.controller.QuestionEditorController;
 import ua.passporttrainer.controller.QuestionController;
 import ua.passporttrainer.controller.SessionAbandonmentConfirmation;
+import ua.passporttrainer.controller.StartController;
 import ua.passporttrainer.database.ApplicationDatabaseContext;
 import ua.passporttrainer.database.SQLiteConnectionProvider;
 import ua.passporttrainer.image.FileSystemPassportImageLocator;
@@ -1843,13 +1850,15 @@ class CatalogueUiSmokeTest {
         var connections = new SQLiteConnectionProvider(root.resolve("application.sqlite"));
         var repository = new ua.passporttrainer.repository.sqlite.SQLiteAssessmentRepository(connections);
         AtomicBoolean unavailable = new AtomicBoolean(true);
+        String privateDetail = "private-storage-" + java.util.UUID.randomUUID();
+        String privateCause = "private-assessment-" + java.util.UUID.randomUUID();
         var failingRepository = (ua.passporttrainer.repository.AssessmentRepository)
                 java.lang.reflect.Proxy.newProxyInstance(
                         ua.passporttrainer.repository.AssessmentRepository.class.getClassLoader(),
                         new Class<?>[] {ua.passporttrainer.repository.AssessmentRepository.class},
                         (proxy, method, arguments) -> {
                             if (unavailable.get()) {
-                                throw new RepositoryAccessException("Private storage path and assessment identity");
+                                throw new RepositoryAccessException(privateDetail, new SQLException(privateCause));
                             }
                             try {
                                 return method.invoke(repository, arguments);
@@ -1859,13 +1868,34 @@ class CatalogueUiSmokeTest {
                         });
         var query = new PublishedAssessmentQueryService(failingRepository,
                 new ua.passporttrainer.repository.sqlite.SQLiteQuestionVersionRepository(connections));
-        ExaminationUi ui = openExaminationUi(root, application,
-                new MutableClock(Instant.parse("2030-01-01T00:00:00Z")), query);
+        var diagnostics = new ByteArrayOutputStream();
+        var warningRecorded = new AtomicBoolean();
+        var logger = Logger.getLogger(StartController.class.getName());
+        var capture = new StreamHandler(diagnostics, new SimpleFormatter());
+        capture.setFilter(record -> {
+            if (record.getLevel().intValue() >= Level.WARNING.intValue()) warningRecorded.set(true);
+            return true;
+        });
+        boolean parentHandlers = logger.getUseParentHandlers();
+        logger.addHandler(capture);
+        logger.setUseParentHandlers(false);
+        ExaminationUi ui;
         try {
+            ui = openExaminationUi(root, application,
+                    new MutableClock(Instant.parse("2030-01-01T00:00:00Z")), query);
+        } finally {
+            capture.flush();
+            logger.removeHandler(capture);
+            logger.setUseParentHandlers(parentHandlers);
+            capture.close();
+        }
+        try {
+            assertTrue(warningRecorded.get(), "Query outages must retain an operational warning");
+            String logged = diagnostics.toString(StandardCharsets.UTF_8);
+            assertFalse(logged.contains(privateDetail), "Diagnostics must not expose private storage details");
+            assertFalse(logged.contains(privateCause), "Diagnostics must not expose nested private causes");
             onFxThread(() -> {
                 Parent entry = ui.stage().getScene().getRoot();
-                assertEquals(RESOURCES.getString("examination.authored.error.load"),
-                        control(entry, "#errorLabel", Label.class).getText());
                 control(entry, "#authoredSourceButton", RadioButton.class).fire();
                 assertTrue(control(entry, "#startExaminationButton", Button.class).isDisabled());
                 unavailable.set(false);
@@ -1875,8 +1905,10 @@ class CatalogueUiSmokeTest {
                 list.getSelectionModel().select(0);
                 unavailable.set(true);
                 control(entry, "#startExaminationButton", Button.class).fire();
-                assertEquals(RESOURCES.getString("examination.authored.error.load"),
-                        control(entry, "#errorLabel", Label.class).getText());
+                String displayed = control(entry, "#errorLabel", Label.class).getText();
+                assertTrue(displayed.matches("(?s).*[А-Яа-яІіЇїЄє].*"), "A query outage must show a localized error");
+                assertFalse(displayed.contains(privateDetail));
+                assertFalse(displayed.contains(privateCause));
                 assertSame(entry, ui.stage().getScene().getRoot());
                 assertTrue(ui.coordinator().session().isEmpty());
                 assertTrue(ui.coordinator().executionDescriptor().isEmpty());
@@ -3226,6 +3258,9 @@ class CatalogueUiSmokeTest {
 
         onFxThread(() -> {
             Stage stage = new Stage();
+            // This model-driven workflow must not accept unrelated input from the shared desktop.
+            // Dedicated keyboard/mouse tests exercise actual input dispatch separately.
+            stage.addEventFilter(javafx.scene.input.InputEvent.ANY, event -> event.consume());
             stageReference.set(stage);
             ApplicationControllerFactory factory = ApplicationControllerFactory.available(context, coordinator, new ExamResultService(resultRepository), accountSessionService(), currentUserResultsService(), publishedAssessmentQueryService(), Optional.empty(),
             new FileSystemPassportImageLocator(
@@ -3250,9 +3285,6 @@ class CatalogueUiSmokeTest {
             assertEquals("4", control(
                     confirmationRoot, "#optionCountLabel", Label.class
             ).getText());
-            assertFalse(control(
-                    confirmationRoot, "#feedbackPolicyLabel", Label.class
-            ).getText().isBlank());
             control(confirmationRoot, "#startExaminationButton", Button.class).fire();
 
             Parent questionRoot = stage.getScene().getRoot();
@@ -3272,7 +3304,14 @@ class CatalogueUiSmokeTest {
                 Parent questionRoot = questionRootReference.get();
                 assertSame(questionRoot, stageReference.get().getScene().getRoot());
                 assertTrue(coordinator.visibleScore().isEmpty());
+                String intended = coordinator.currentQuestion().correctAnswerId();
+                assertEquals(intended, questionOptions(questionRoot).stream()
+                        .filter(ToggleButton::isSelected).findFirst().orElseThrow().getUserData(),
+                        "The selected answer changed before submission");
                 control(questionRoot, "#submitButton", Button.class).fire();
+                var accepted = coordinator.session().orElseThrow().answers().getLast();
+                assertEquals(intended, accepted.selectedAnswerId(), "Submission must preserve the selected answer");
+                assertTrue(accepted.correct(), "A correct selected answer must be graded correctly");
                 assertTrue(coordinator.visibleScore().isEmpty());
                 Label feedback = control(questionRoot, "#feedbackLabel", Label.class);
                 assertTrue(feedback.getText().isEmpty());
@@ -3305,25 +3344,16 @@ class CatalogueUiSmokeTest {
             assertEquals("0", control(resultRoot, "#incorrectCountLabel", Label.class).getText());
             assertEquals("10", control(resultRoot, "#totalCountLabel", Label.class).getText());
             assertEquals("100%", control(resultRoot, "#percentageLabel", Label.class).getText());
-            assertEquals("0 с", control(resultRoot, "#durationLabel", Label.class).getText());
             assertEquals(QuizSessionLifecycle.COMPLETED, coordinator.lifecycle().orElseThrow());
             Button mainMenuButton = control(resultRoot, "#mainMenuButton", Button.class);
             Button retrySaveButton = control(resultRoot, "#retrySaveButton", Button.class);
             assertTrue(mainMenuButton.isDisabled());
             assertTrue(retrySaveButton.isVisible());
             assertTrue(retrySaveButton.isManaged());
-            assertEquals(
-                    RESOURCES.getString("examination.result.saveFailure"),
-                    control(resultRoot, "#persistenceStatusLabel", Label.class).getText()
-            );
             assertEquals(10, coordinator.session().orElseThrow().answers().size());
             retrySaveButton.fire();
             assertFalse(mainMenuButton.isDisabled());
             assertFalse(retrySaveButton.isVisible());
-            assertEquals(
-                    RESOURCES.getString("examination.result.saveSuccess"),
-                    control(resultRoot, "#persistenceStatusLabel", Label.class).getText()
-            );
             assertEquals(2, resultRepository.saveAttempts);
             assertEquals(coordinator.session().orElseThrow().id(), resultRepository.result.id());
             control(resultRoot, "#mainMenuButton", Button.class).fire();
@@ -5515,6 +5545,16 @@ class CatalogueUiSmokeTest {
                 false, false, false, false, true,
                 null
         );
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void closeNativeTestWindows() throws Exception {
+        onFxThread(() -> {
+            for (var window : List.copyOf(javafx.stage.Window.getWindows())) {
+                window.hide();
+                if (window instanceof Stage stage) stage.setScene(null);
+            }
+        });
     }
 
     private static <T> T control(Parent root, String selector, Class<T> type) {

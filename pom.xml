@@ -101,13 +101,13 @@
                 <configuration>
                     <executable>${java.home}/bin/java</executable>
                     <arguments>
-                        <argument>--enable-native-access=javafx.graphics</argument>
+                        <argument>--enable-native-access=javafx.graphics,org.xerial.sqlitejdbc,ALL-UNNAMED</argument>
                         <argument>--module-path</argument>
                         <modulepath/>
                         <argument>--add-modules</argument>
                         <argument>javafx.controls,javafx.fxml</argument>
                         <argument>-classpath</argument>
-                        <argument>${project.build.outputDirectory}</argument>
+                        <classpath/>
                         <argument>ua.passporttrainer.Launcher</argument>
                     </arguments>
                 </configuration>

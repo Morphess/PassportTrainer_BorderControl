@@ -33,6 +33,7 @@ public record ApplicationLocations(
         );
         managedMediaRoot = normalize(managedMediaRoot, "managedMediaRoot");
         requireSeparateRoots(passportAssetsRoot, managedMediaRoot);
+        requireWritableDatabaseSeparated(cataloguePath, passportAssetsRoot, applicationDatabasePath);
     }
 
     public static ApplicationLocations fromSystemProperties() {
@@ -104,6 +105,21 @@ public record ApplicationLocations(
             throw new IllegalArgumentException(
                     "Managed media storage must not overlap passport source assets"
             );
+        }
+    }
+
+    private static void requireWritableDatabaseSeparated(Path catalogue, Path assets, Path database) {
+        Path realDatabase = canonicalForContainment(database);
+        if (realDatabase.startsWith(canonicalForContainment(assets))
+                || realDatabase.equals(canonicalForContainment(catalogue))) {
+            throw new IllegalArgumentException("Application database must not overlap protected catalogue data");
+        }
+        try {
+            if (Files.exists(database) && Files.exists(catalogue) && Files.isSameFile(database, catalogue)) {
+                throw new IllegalArgumentException("Application database must not alias the read-only catalogue");
+            }
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("Cannot validate application database separation", exception);
         }
     }
 

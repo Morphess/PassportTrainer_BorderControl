@@ -7,14 +7,17 @@ import ua.passporttrainer.model.QuizMode;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.stage.Window;
 
 /** JavaFX confirmation dialog used before discarding active quiz progress. */
 public final class JavaFxSessionAbandonmentConfirmation implements SessionAbandonmentConfirmation {
 
     private final ResourceBundle resources;
+    private final Window owner;
 
-    public JavaFxSessionAbandonmentConfirmation(ResourceBundle resources) {
+    public JavaFxSessionAbandonmentConfirmation(ResourceBundle resources, Window owner) {
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.owner = Objects.requireNonNull(owner, "owner");
     }
 
     @Override
@@ -36,6 +39,7 @@ public final class JavaFxSessionAbandonmentConfirmation implements SessionAbando
                 ButtonBar.ButtonData.CANCEL_CLOSE
         );
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.initOwner(owner);
         alert.setTitle(resources.getString(keyPrefix + ".abandonTitle"));
         alert.setHeaderText(resources.getString(keyPrefix + ".abandonHeader"));
         alert.setContentText(resources.getString(keyPrefix + ".abandonContent"));

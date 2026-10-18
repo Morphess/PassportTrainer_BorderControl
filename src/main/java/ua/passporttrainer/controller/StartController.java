@@ -212,7 +212,9 @@ public final class StartController {
                             availability.learningAvailable() || availability.training().available()
                                     || availability.examinationAvailable() ? "map.scopeChooseMode" : "map.scopeEmpty"));
                 } catch (RuntimeException failure) {
-                    LOGGER.log(System.Logger.Level.WARNING, "Cannot load scope availability for " + scope, failure);
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "Cannot load scope availability for {0} ({1})",
+                            scope, failure.getClass().getSimpleName());
                     // A failed query is unknown, not an invented empty-content snapshot.
                 }
             }
@@ -252,8 +254,9 @@ public final class StartController {
                 MessageFormat.format(resources.getString("map.scopeCounts"),
                         availability.eligibleIssuerCount(), availability.eligibleDocumentCount(),
                         availability.launchablePublicationCount()));
-        statusLabel.setText(resources.getString(availability == null ? "map.scopeQueryFailure" :
-                (!availability.learningAvailable() && !availability.training().available()
+        statusLabel.setText(resources.getString(!catalogueAvailable ? "error.catalogueUnavailable"
+                : availability == null ? "map.scopeQueryFailure"
+                : (!availability.learningAvailable() && !availability.training().available()
                         && !availability.examinationAvailable() ? "map.scopeEmpty" : "map.scopeChooseMode")));
         explainMode(learningButton, "modes.learning", availability != null && availability.learningAvailable());
         explainMode(trainingButton, "modes.training", availability != null && availability.training().available());
