@@ -61,7 +61,7 @@ class QuestionSetTest {
 
     @Test
     void authoredContentCannotMasqueradeAsGeneratedAndRequiresAuthoredOptions() {
-        var prompt = new QuizContent.AuthoredPrompt("prompt:1", "Prompt", Optional.empty());
+        var prompt = new QuizContent.AuthoredPrompt("prompt:1", "Prompt", Optional.empty(), Optional.empty());
         var options = List.<QuizContent>of(
                 new QuizContent.AuthoredOption("option:1", "One", Optional.empty()),
                 new QuizContent.AuthoredOption("option:2", "Two", Optional.empty()));

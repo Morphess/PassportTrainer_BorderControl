@@ -4,6 +4,7 @@ import java.text.MessageFormat;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
 
@@ -15,6 +16,18 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
+import javafx.scene.control.ListView;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.VBox;
+import ua.passporttrainer.model.AdvancedAssessmentProfile;
+import ua.passporttrainer.model.AssessmentVersion;
+import ua.passporttrainer.model.QuizMode;
+import ua.passporttrainer.presentation.PublishedAssessmentPresentation;
+import ua.passporttrainer.presentation.QuestionSetProvisionFailureFormatter;
+import ua.passporttrainer.repository.RepositoryAccessException;
+import ua.passporttrainer.service.AuthoredAssessmentSelectionService;
+import ua.passporttrainer.service.QuestionSetProvisionException;
 import ua.passporttrainer.model.QuizExecutionConfiguration;
 import ua.passporttrainer.model.QuizQuestionType;
 import ua.passporttrainer.model.GeographicScope;
@@ -39,6 +52,17 @@ public final class TrainingConfigurationController {
     private final QuizGenerationFailureFormatter failureFormatter;
     private final ResourceBundle resources;
     private final ScopePresentation scopePresentation;
+    private final AuthoredAssessmentSelectionService authoredAssessments;
+    private final PublishedAssessmentPresentation publicationPresentation;
+    private final QuestionSetProvisionFailureFormatter provisionFailureFormatter;
+    private boolean generatedAvailable;
+    @FXML private RadioButton generatedSourceButton;
+    @FXML private RadioButton authoredSourceButton;
+    @FXML private VBox generatedSettings;
+    @FXML private VBox publishedAssessmentPanel;
+    @FXML private ComboBox<Boolean> profileComboBox;
+    @FXML private ListView<AssessmentVersion> publishedAssessmentList;
+    @FXML private Label selectedAssessmentLabel;
     private GeographicScope returnScope = GeographicScope.world();
 
     @FXML
@@ -69,6 +93,7 @@ public final class TrainingConfigurationController {
             LearningService learningService,
             TrainingConfigurationFactory configurationFactory,
             QuizGenerationFailureFormatter failureFormatter,
+            AuthoredAssessmentSelectionService authoredAssessments,
             ResourceBundle resources
     ) {
         this.navigationService = Objects.requireNonNull(navigationService, "navigationService");
@@ -78,6 +103,9 @@ public final class TrainingConfigurationController {
         this.failureFormatter = Objects.requireNonNull(failureFormatter, "failureFormatter");
         this.resources = Objects.requireNonNull(resources, "resources");
         this.scopePresentation = new ScopePresentation(resources);
+        this.authoredAssessments = Objects.requireNonNull(authoredAssessments, "authoredAssessments");
+        this.publicationPresentation = new PublishedAssessmentPresentation(resources);
+        this.provisionFailureFormatter = new QuestionSetProvisionFailureFormatter(resources);
     }
 
     @FXML
@@ -94,6 +122,26 @@ public final class TrainingConfigurationController {
 
         configureScopeCells();
         scopeComboBox.valueProperty().addListener((observable, previous, current) -> updateCapacity(current));
+        ToggleGroup sources = new ToggleGroup();
+        generatedSourceButton.setToggleGroup(sources);
+        authoredSourceButton.setToggleGroup(sources);
+        generatedSourceButton.setSelected(true);
+        sources.selectedToggleProperty().addListener((observable, previous, current) -> {
+            setError(null);
+            updateSourceSelection();
+        });
+        publicationPresentation.configureProfileSelector(profileComboBox, QuizMode.TRAINING);
+        profileComboBox.valueProperty().addListener((observable, previous, current) -> refreshAssessments());
+        publishedAssessmentList.setCellFactory(ignored -> new ListCell<>() {
+            @Override
+            protected void updateItem(AssessmentVersion version, boolean empty) {
+                super.updateItem(version, empty);
+                setText(empty || version == null ? null : publicationPresentation.label(version));
+                setWrapText(true);
+            }
+        });
+        publishedAssessmentList.getSelectionModel().selectedItemProperty().addListener(
+                (observable, previous, current) -> updateSourceSelection());
         showScope(GeographicScope.world());
     }
 
@@ -104,6 +152,7 @@ public final class TrainingConfigurationController {
         scopeComboBox.getItems().clear();
         capacityLabel.setText("");
         setError(null);
+        refreshAssessments();
         try {
             List<LearningEntityPresentation> entities = learningService.findEligibleEntities(scope);
             int totalDocuments = entities.stream()
@@ -123,12 +172,9 @@ public final class TrainingConfigurationController {
                     ))
                     .forEach(scopeComboBox.getItems()::add);
             scopeComboBox.getSelectionModel().selectFirst();
-            startTrainingButton.setDisable(totalDocuments == 0);
-            if (totalDocuments == 0) {
-                setError(resources.getString("training.failure.noEligibleData"));
-            }
+            generatedAvailable = totalDocuments > 0;
         } catch (RuntimeException exception) {
-            startTrainingButton.setDisable(true);
+            generatedAvailable = false;
             capacityLabel.setText("");
             setError(resources.getString("training.failure.loadConfiguration"));
         }
@@ -160,6 +206,21 @@ public final class TrainingConfigurationController {
 
     @FXML
     private void startTraining() {
+        if (authoredSourceButton.isSelected()) {
+            AssessmentVersion selected = publishedAssessmentList.getSelectionModel().getSelectedItem();
+            if (selected == null) {
+                setError(resources.getString("examination.authored.choose"));
+                return;
+            }
+            try {
+                launch(authoredAssessments.prepare(selected, returnScope, QuizMode.TRAINING, selectedProfile()));
+            } catch (QuestionSetProvisionException failure) {
+                setError(provisionFailureFormatter.format(failure));
+            } catch (RepositoryAccessException failure) {
+                setError(resources.getString("examination.authored.error.load"));
+            }
+            return;
+        }
         TrainingScopePresentation scope = scopeComboBox.getValue();
         if (scope == null) {
             setError(resources.getString("training.validation.scopeRequired"));
@@ -183,12 +244,19 @@ public final class TrainingConfigurationController {
             setError(resources.getString("training.validation.invalidConfiguration"));
             return;
         }
+        launch(configuration);
+    }
+
+    private void launch(QuizExecutionConfiguration configuration) {
 
         sessionCoordinator.configure(configuration);
         try {
             sessionCoordinator.start();
         } catch (QuizGenerationException failure) {
             setError(failureFormatter.format(failure));
+            return;
+        } catch (QuestionSetProvisionException failure) {
+            setError(provisionFailureFormatter.format(failure));
             return;
         } catch (RuntimeException failure) {
             setError(resources.getString("training.failure.unexpected"));
@@ -203,14 +271,52 @@ public final class TrainingConfigurationController {
         navigationService.goBack();
     }
 
+    @FXML
+    private void refreshAssessments() {
+        setError(null);
+        publishedAssessmentList.getItems().clear();
+        try {
+            publishedAssessmentList.getItems().setAll(
+                    authoredAssessments.list(returnScope, QuizMode.TRAINING, selectedProfile()));
+            publishedAssessmentList.setPlaceholder(publicationPresentation.placeholder(
+                    selectedProfile().isPresent() ? "assessment.profile.empty" : "training.authored.empty"));
+        } catch (RepositoryAccessException | QuestionSetProvisionException failure) {
+            String message = resources.getString("examination.authored.error.load");
+            publishedAssessmentList.setPlaceholder(new Label(message));
+            setError(message);
+        }
+        updateSourceSelection();
+    }
+
+    private Optional<AdvancedAssessmentProfile> selectedProfile() {
+        return Boolean.TRUE.equals(profileComboBox.getValue())
+                ? Optional.of(AdvancedAssessmentProfile.TRAINING_20) : Optional.empty();
+    }
+
+    private void updateSourceSelection() {
+        boolean authored = authoredSourceButton.isSelected();
+        generatedSettings.setVisible(!authored);
+        generatedSettings.setManaged(!authored);
+        publishedAssessmentPanel.setVisible(authored);
+        publishedAssessmentPanel.setManaged(authored);
+        AssessmentVersion selected = publishedAssessmentList.getSelectionModel().getSelectedItem();
+        startTrainingButton.setDisable(authored ? selected == null : !generatedAvailable);
+        selectedAssessmentLabel.setText(selected == null ? "" : publicationPresentation.label(selected));
+        selectedAssessmentLabel.setVisible(selected != null);
+        selectedAssessmentLabel.setManaged(selected != null);
+    }
+
     private void updateCapacity(TrainingScopePresentation scope) {
         if (scope == null) {
             capacityLabel.setText("");
+            generatedAvailable = false;
+            updateSourceSelection();
             return;
         }
         int maximum = scope.documentCount();
         if (maximum <= 0) {
-            startTrainingButton.setDisable(true);
+            generatedAvailable = false;
+            updateSourceSelection();
             capacityLabel.setText(resources.getString("training.failure.noEligibleData"));
             return;
         }
@@ -225,7 +331,8 @@ public final class TrainingConfigurationController {
                 resources.getString("training.capacity"),
                 maximum
         ));
-        startTrainingButton.setDisable(false);
+        generatedAvailable = true;
+        updateSourceSelection();
     }
 
     private Set<QuizQuestionType> selectedQuestionTypes() {

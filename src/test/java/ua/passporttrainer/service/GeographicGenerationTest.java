@@ -161,8 +161,12 @@ class GeographicGenerationTest {
         admin.configureGeographicScope(id, ASIA);
         assertEquals(List.of(europe), query.listLaunchableAssessments(EUROPE));
         assertEquals(europe, query.resolveHistoricalVersion(id, europe.versionId()));
+        var authored = new AuthoredQuestionSetProvider(query, context.mediaRepository(),
+                context.managedMediaResolver(), new FileSystemPassportImageLocator(directory));
         var availability = new ScopeAvailabilityService(new LearningService(repository, REGISTRY),
-                REGISTRY, generated, query, new TrainingConfigurationFactory());
+                REGISTRY, generated, query, new TrainingConfigurationFactory(),
+                new AuthoredAssessmentSelectionService(query, configuration -> authored.provide(
+                        new QuestionSetRequest(1, 0, configuration.mode(), 0, configuration.executionDefinition()))));
         var full = availability.findAvailability(EUROPE);
         assertEquals(4, full.eligibleIssuerCount());
         assertEquals(16, full.eligibleDocumentCount());
@@ -174,6 +178,7 @@ class GeographicGenerationTest {
         assertFalse(tiny.training().available());
         assertFalse(tiny.generatedExamination().available());
         assertEquals(1, tiny.launchablePublicationCount());
+        assertTrue(tiny.trainingAvailable());
         assertTrue(tiny.examinationAvailable());
     }
 

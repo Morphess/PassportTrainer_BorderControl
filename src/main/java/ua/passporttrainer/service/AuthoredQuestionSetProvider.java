@@ -59,13 +59,26 @@ public final class AuthoredQuestionSetProvider implements QuestionSetProvider {
     @Override
     public QuestionSet provide(QuestionSetRequest request) {
         Objects.requireNonNull(request, "request");
-        if (!(request.executionDefinition() instanceof PublishedAssessmentExecutionDefinition published)) {
+        PublishedAssessmentExecutionDefinition published;
+        var scoped = request.executionDefinition() instanceof ua.passporttrainer.model.ScopedPublishedAssessmentExecutionDefinition value
+                ? value : null;
+        if (scoped != null) {
+            published = scoped.publication();
+            if (scoped.profile().isPresent() && scoped.profile().orElseThrow().mode() != request.mode()) {
+                throw new QuestionSetProvisionException(INVALID_SNAPSHOT, "Advanced profile does not match execution mode");
+            }
+        } else if (request.executionDefinition() instanceof PublishedAssessmentExecutionDefinition value) {
+            published = value;
+        } else {
             throw new QuestionSetProvisionException(UNSUPPORTED_SOURCE, "Authored provider requires a publication");
         }
         try {
-            AssessmentVersion version = assessments.resolveLaunchableVersion(
-                    published.assessmentId(), published.versionId()
-            );
+            AssessmentVersion version = scoped == null
+                    ? assessments.resolveLaunchableVersion(published.assessmentId(), published.versionId())
+                    : assessments.resolveLaunchableVersion(published.assessmentId(), published.versionId(), scoped.selectedScope());
+            if (scoped != null && request.mode() == ua.passporttrainer.model.QuizMode.TRAINING && version.duration().isPresent()) {
+                throw new QuestionSetProvisionException(INVALID_SNAPSHOT, "Selected Training publication must be untimed");
+            }
             if (version.generatedComponent().isPresent()) {
                 throw new QuestionSetProvisionException(UNSUPPORTED_SOURCE, "Hybrid publication requires the Hybrid provider");
             }
@@ -79,6 +92,10 @@ public final class AuthoredQuestionSetProvider implements QuestionSetProvider {
     QuestionSet provideComponent(QuestionSetRequest request, AssessmentVersion version, boolean orderQuestions) {
         try {
             List<QuestionVersion> ordered = assessments.loadQuestionVersions(version);
+            if (request.executionDefinition() instanceof ua.passporttrainer.model.ScopedPublishedAssessmentExecutionDefinition scoped
+                    && scoped.profile().isPresent()) {
+                scoped.profile().orElseThrow().validate(version, ordered);
+            }
             for (QuestionVersion question : ordered) {
                 if (!question.applicability().compatibleWith(version.geographicScope())) {
                     throw new QuestionSetProvisionException(
@@ -103,7 +120,8 @@ public final class AuthoredQuestionSetProvider implements QuestionSetProvider {
                     prompt += "\n" + question.instructions().orElseThrow();
                 }
                 QuizContent.AuthoredPrompt subject = new QuizContent.AuthoredPrompt(
-                        "prompt:" + runtimeId, prompt, resolveMedia(question.mediaId(), resolvedMedia)
+                        "prompt:" + runtimeId, prompt, resolveMedia(question.mediaId(), resolvedMedia),
+                        request.mode() == ua.passporttrainer.model.QuizMode.TRAINING ? question.explanation() : Optional.empty()
                 );
                 List<QuizContent> options = new ArrayList<>(question.options().size());
                 String correctId = null;

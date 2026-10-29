@@ -27,16 +27,20 @@ public final class ScopeAvailabilityService {
     public record ScopeAvailability(GeographicScope scope, String registryRevision,
                                     int eligibleIssuerCount, int eligibleDocumentCount,
                                     int learningImageCount, boolean learningAvailable, GeneratedAvailability training,
-                                    GeneratedAvailability generatedExamination, int launchablePublicationCount) {
+                                    GeneratedAvailability generatedExamination, int launchablePublicationCount,
+                                    int launchableTrainingPublicationCount) {
         public ScopeAvailability {
             Objects.requireNonNull(scope, "scope");
             Objects.requireNonNull(registryRevision, "registryRevision");
             Objects.requireNonNull(training, "training");
             Objects.requireNonNull(generatedExamination, "generatedExamination");
             if (eligibleIssuerCount < 0 || eligibleDocumentCount < 0 || learningImageCount < 0
-                    || launchablePublicationCount < 0) {
+                    || launchablePublicationCount < 0 || launchableTrainingPublicationCount < 0) {
                 throw new IllegalArgumentException("Counts cannot be negative");
             }
+        }
+        public boolean trainingAvailable() {
+            return training.available() || launchableTrainingPublicationCount > 0;
         }
         public boolean examinationAvailable() {
             return generatedExamination.available() || launchablePublicationCount > 0;
@@ -48,16 +52,19 @@ public final class ScopeAvailabilityService {
     private final GeneratedQuestionSetProvider generatedProvider;
     private final PublishedAssessmentQueryService publishedQuery;
     private final TrainingConfigurationFactory trainingFactory;
+    private final AuthoredAssessmentSelectionService authoredAssessments;
 
     public ScopeAvailabilityService(LearningService learningService, GeographyRegistry geographyRegistry,
                                     GeneratedQuestionSetProvider generatedProvider,
                                     PublishedAssessmentQueryService publishedQuery,
-                                    TrainingConfigurationFactory trainingFactory) {
+                                    TrainingConfigurationFactory trainingFactory,
+                                    AuthoredAssessmentSelectionService authoredAssessments) {
         this.learningService = Objects.requireNonNull(learningService, "learningService");
         this.geographyRegistry = Objects.requireNonNull(geographyRegistry, "geographyRegistry");
         this.generatedProvider = Objects.requireNonNull(generatedProvider, "generatedProvider");
         this.publishedQuery = Objects.requireNonNull(publishedQuery, "publishedQuery");
         this.trainingFactory = Objects.requireNonNull(trainingFactory, "trainingFactory");
+        this.authoredAssessments = Objects.requireNonNull(authoredAssessments, "authoredAssessments");
     }
 
     public List<GeographicScope> supportedScopes() {
@@ -79,7 +86,8 @@ public final class ScopeAvailabilityService {
         return new ScopeAvailability(scope, geographyRegistry.revision(), entities.size(), documentCount,
                 learningImageCount, learningImageCount > 0, probe(trainingFactory.defaultConfiguration(), scope, policy),
                 probe(GeneratedComponentDefinition.global(10).configuration(QuizMode.EXAMINATION), scope, policy),
-                publishedQuery.listLaunchableAssessments(scope).size());
+                publishedQuery.listLaunchableAssessments(scope).size(),
+                authoredAssessments.list(scope, QuizMode.TRAINING, Optional.empty()).size());
     }
 
     private GeneratedAvailability probe(QuizSessionConfiguration configuration, GeographicScope scope,

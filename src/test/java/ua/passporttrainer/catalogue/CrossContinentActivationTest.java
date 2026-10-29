@@ -170,9 +170,15 @@ class CrossContinentActivationTest {
         var learning = new LearningService(repository);
         var generator = new QuizGenerationService(repository, CLOCK);
         var application = ApplicationDatabaseContext.open(directory.resolve("application.sqlite"));
+        var authored = new ua.passporttrainer.service.AuthoredQuestionSetProvider(
+                application.publishedAssessmentQueryService(), application.mediaRepository(),
+                application.managedMediaResolver(), new ua.passporttrainer.image.FileSystemPassportImageLocator(directory));
         var availability = new ScopeAvailabilityService(learning, GeographyRegistry.defaultRegistry(),
                 new GeneratedQuestionSetProvider(generator), application.publishedAssessmentQueryService(),
-                new TrainingConfigurationFactory());
+                new TrainingConfigurationFactory(), new ua.passporttrainer.service.AuthoredAssessmentSelectionService(
+                        application.publishedAssessmentQueryService(), configuration -> authored.provide(
+                        new ua.passporttrainer.model.QuestionSetRequest(1, 0, configuration.mode(), 0,
+                                configuration.executionDefinition()))));
         for (var scope : List.of(WORLD, EUROPE, ASIA)) {
             var actual = availability.findAvailability(scope);
             assertEquals(scope.equals(WORLD) ? 23 : scope.equals(EUROPE) ? 15 : 4, actual.eligibleDocumentCount());

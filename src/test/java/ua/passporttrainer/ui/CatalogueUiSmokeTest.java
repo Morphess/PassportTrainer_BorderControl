@@ -1428,6 +1428,245 @@ class CatalogueUiSmokeTest {
                     return ua.passporttrainer.map.WorldMapResourceLoader.loadDefault();
                 });
     }
+    @Test
+    void advancedPublishedFormsRunTraining20AndTimedExamination30ThroughRealFactory() throws Exception {
+        Path root = temporaryDirectory.resolve("advanced-published-forms");
+        var application = AuthoredRuntimeTestSupport.open(root);
+        var media = application.adminMediaService().importImage(writeUiImage(root.resolve("card.png"), 900, 600));
+        var questions = AuthoredRuntimeTestSupport.advancedQuestions(application, 30, Optional.of(media.mediaId()));
+        var europe = GeographicScope.continent(ContinentCode.EUROPE);
+        var training = AuthoredRuntimeTestSupport.publishAdvanced(application, questions.subList(0, 20),
+                ua.passporttrainer.model.AdvancedAssessmentProfile.TRAINING_20, europe, "Поглиблена форма T20");
+        var examination = AuthoredRuntimeTestSupport.publishAdvanced(application, questions,
+                ua.passporttrainer.model.AdvancedAssessmentProfile.EXAMINATION_30, europe, "Поглиблена форма E30");
+        var user = application.userRepository().create(new NewUser("advanced-learner", "Learner",
+                "fixture-password-hash", UserRole.USER, Instant.parse("2030-01-01T00:00:00Z")));
+        application.currentUserSession().login(AuthenticatedUser.from(user));
+        Path cataloguePath = root.resolve("catalogue.sqlite");
+        CatalogueTestSupport.importCatalogue(cataloguePath);
+        var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
+        var generated = new GeneratedQuestionSetProvider(catalogue.quizGenerationService());
+        var authored = new AuthoredQuestionSetProvider(application.publishedAssessmentQueryService(),
+                application.mediaRepository(), application.managedMediaResolver(), new FileSystemPassportImageLocator(root));
+        var clock = new MutableClock(Instant.parse("2030-01-01T00:00:00Z"));
+        AtomicLong ids = new AtomicLong(6000);
+        var coordinator = new QuizSessionCoordinator(new RoutingQuestionSetProvider(generated, authored,
+                new ua.passporttrainer.service.HybridQuestionSetProvider(
+                        application.publishedAssessmentQueryService(), authored, generated)),
+                new QuizSessionLifecycleService(clock), () -> application.currentUserSession().currentUserIdOr(0),
+                ids::incrementAndGet, () -> 900L);
+        AtomicReference<Stage> window = new AtomicReference<>();
+        AtomicReference<Parent> questionRoot = new AtomicReference<>();
+        try {
+            onFxThread(() -> {
+                Stage stage = new Stage();
+                window.set(stage);
+                var navigation = new NavigationService(stage, RESOURCES,
+                        mapFactory(catalogue, application, coordinator, ignored -> true, false));
+                navigation.show(View.START);
+                stage.setWidth(1366);
+                stage.setHeight(768);
+                stage.show();
+                control(stage.getScene().getRoot(), "#scopeEUROPE", ToggleButton.class).fire();
+                control(stage.getScene().getRoot(), "#trainingButton", Button.class).fire();
+                Parent entry = stage.getScene().getRoot();
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                control(entry, "#profileComboBox", ComboBox.class).setValue(Boolean.TRUE);
+                ListView<?> forms = control(entry, "#publishedAssessmentList", ListView.class);
+                assertEquals(List.of(training), forms.getItems());
+                forms.requestFocus();
+                entry.applyCss();
+                entry.layout();
+            });
+            awaitFxCondition(() -> control(window.get().getScene().getRoot(),
+                    "#publishedAssessmentList", ListView.class).isFocused());
+            onFxThread(() -> {
+                Stage stage = window.get();
+                Parent entry = stage.getScene().getRoot();
+                ListView<?> forms = control(entry, "#publishedAssessmentList", ListView.class);
+                forms.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.HOME,
+                        false, false, false, false));
+                assertEquals(training, forms.getSelectionModel().getSelectedItem());
+                for (String id : List.of("#backButton", "#startTrainingButton",
+                        "#profileComboBox", "#publishedAssessmentList")) {
+                    javafx.scene.Node action = entry.lookup(id);
+                    Bounds bounds = action.localToScene(action.getLayoutBounds());
+                    assertTrue(bounds.getMinX() >= 0 && bounds.getMaxX() <= stage.getScene().getWidth());
+                    assertTrue(bounds.getMinY() >= 0 && bounds.getMaxY() <= stage.getScene().getHeight());
+                }
+                control(entry, "#startTrainingButton", Button.class).fire();
+                questionRoot.set(stage.getScene().getRoot());
+                assertEquals(20, coordinator.session().orElseThrow().questions().size());
+                assertTrue(coordinator.deadline().isEmpty());
+            });
+            for (int index = 0; index < 20; index++) {
+                awaitFxCondition(() -> !control(questionRoot.get(), "#subjectLoadingIndicator",
+                        javafx.scene.control.ProgressIndicator.class).isVisible()
+                        && questionRoot.get().lookupAll(".question-option-image").stream()
+                        .flatMap(node -> ((StackPane) node).getChildren().stream())
+                        .filter(javafx.scene.control.ProgressIndicator.class::isInstance)
+                        .noneMatch(javafx.scene.Node::isVisible));
+                onFxThread(() -> {
+                    Parent question = questionRoot.get();
+                    question.applyCss();
+                    question.layout();
+                    assertActionsReachable(question, 1366, 768);
+                    Label feedback = control(question, "#feedbackLabel", Label.class);
+                    assertFalse(feedback.isVisible());
+                    String explanation = ((ua.passporttrainer.model.QuizContent.AuthoredPrompt)
+                            coordinator.currentQuestion().subject()).explanation().orElseThrow();
+                    assertEquals(4, question.lookupAll(".question-option-image").size());
+                    selectQuestionOption(question, coordinator.currentQuestion().correctAnswerId());
+                    control(question, "#submitButton", Button.class).fire();
+                    assertTrue(feedback.isVisible());
+                    assertTrue(feedback.getText().contains(explanation));
+                    control(question, "#nextButton", Button.class).fire();
+                });
+            }
+            onFxThread(() -> {
+                Stage stage = window.get();
+                Parent result = stage.getScene().getRoot();
+                assertEquals("20", control(result, "#correctCountLabel", Label.class).getText());
+                assertTrue(application.resultRepository().findById(coordinator.session().orElseThrow().id()).isEmpty());
+                control(result, "#mainMenuButton", Button.class).fire();
+                Parent home = stage.getScene().getRoot();
+                assertTrue(control(home, "#scopeEUROPE", ToggleButton.class).isSelected());
+                control(home, "#examinationButton", Button.class).fire();
+                Parent entry = stage.getScene().getRoot();
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                control(entry, "#profileComboBox", ComboBox.class).setValue(Boolean.TRUE);
+                ListView<?> forms = control(entry, "#publishedAssessmentList", ListView.class);
+                assertEquals(List.of(examination), forms.getItems());
+                forms.getSelectionModel().selectFirst();
+                control(entry, "#startExaminationButton", Button.class).fire();
+                questionRoot.set(stage.getScene().getRoot());
+                assertEquals(30, coordinator.session().orElseThrow().questions().size());
+                assertEquals(clock.instant().plusSeconds(1800), coordinator.deadline().orElseThrow());
+                var session = coordinator.session().orElseThrow();
+                var deadline = coordinator.deadline();
+                stage.setMaximized(true);
+                stage.setMaximized(false);
+                stage.setWidth(1366);
+                stage.setHeight(768);
+                assertSame(session, coordinator.session().orElseThrow());
+                assertEquals(deadline, coordinator.deadline());
+            });
+            awaitFxCondition(() -> !control(questionRoot.get(), "#subjectLoadingIndicator",
+                    javafx.scene.control.ProgressIndicator.class).isVisible()
+                    && questionRoot.get().lookupAll(".question-option-image").stream()
+                    .flatMap(node -> ((StackPane) node).getChildren().stream())
+                    .filter(javafx.scene.control.ProgressIndicator.class::isInstance)
+                    .noneMatch(javafx.scene.Node::isVisible));
+            onFxThread(() -> {
+                Parent question = questionRoot.get();
+                var active = coordinator.session().orElseThrow();
+                var deadline = coordinator.deadline();
+                control(question, "#inspectImageButton", Button.class).fire();
+                Stage inspection = inspectionFor(window.get());
+                inspection.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "",
+                        KeyCode.ESCAPE, false, false, false, false));
+                assertFalse(inspection.isShowing());
+                assertSame(active, coordinator.session().orElseThrow());
+                assertEquals(deadline, coordinator.deadline());
+                for (int[] size : List.of(new int[]{1366, 768}, new int[]{1920, 1080})) {
+                    layoutAt(question, size[0], size[1]);
+                    assertActionsReachable(question, size[0], size[1]);
+                }
+                selectQuestionOption(question, coordinator.currentQuestion().correctAnswerId());
+                control(question, "#submitButton", Button.class).fire();
+                assertFalse(control(question, "#feedbackLabel", Label.class).isVisible());
+                clock.advance(Duration.ofSeconds(1800));
+            });
+            awaitFxCondition(() -> window.get().getScene().getRoot().lookup("#correctCountLabel") != null);
+            onFxThread(() -> {
+                Parent result = window.get().getScene().getRoot();
+                assertEquals("1", control(result, "#correctCountLabel", Label.class).getText());
+                assertEquals("29", control(result, "#incorrectCountLabel", Label.class).getText());
+                var saved = application.resultRepository().findById(coordinator.session().orElseThrow().id()).orElseThrow();
+                assertEquals(user.id(), saved.userId());
+                assertEquals(examination.versionId(), saved.assessmentProvenance().orElseThrow().versionId());
+                assertEquals(List.of(saved), application.resultRepository().findByUserId(user.id()));
+                control(result, "#mainMenuButton", Button.class).fire();
+                assertTrue(control(window.get().getScene().getRoot(), "#scopeEUROPE", ToggleButton.class).isSelected());
+            });
+        } finally {
+            onFxThread(() -> { if (window.get() != null) window.get().close(); });
+        }
+    }
+
+    @Test
+    void trainingEntryRetainsCatalogueFailureUntilScopeReloadRecovers() throws Exception {
+        Path root = temporaryDirectory.resolve("training-catalogue-recovery");
+        var application = AuthoredRuntimeTestSupport.open(root);
+        Path cataloguePath = root.resolve("catalogue.sqlite");
+        CatalogueTestSupport.importCatalogue(cataloguePath);
+        var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
+        Files.delete(cataloguePath);
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var navigation = new NavigationService(stage, RESOURCES, mapFactory(
+                        catalogue, application, sessionCoordinator(catalogue), ignored -> true, false));
+                AtomicReference<ua.passporttrainer.controller.TrainingConfigurationController> controller =
+                        new AtomicReference<>();
+                navigation.show(View.TRAINING_CONFIGURATION,
+                        ua.passporttrainer.controller.TrainingConfigurationController.class, controller::set);
+                stage.show();
+                Parent entry = stage.getScene().getRoot();
+                assertTrue(control(entry, "#errorLabel", Label.class).isVisible(),
+                        "Successful publication lookup must not erase a failed catalogue load");
+                assertTrue(control(entry, "#startTrainingButton", Button.class).isDisabled());
+                CatalogueTestSupport.importCatalogue(cataloguePath);
+                controller.get().showScope(GeographicScope.continent(ContinentCode.EUROPE));
+                assertFalse(control(entry, "#errorLabel", Label.class).isVisible());
+                assertFalse(control(entry, "#startTrainingButton", Button.class).isDisabled());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
+    @Test
+    void advancedSelectorsExplainMissingFormsWithoutReplacingGeneratedDefaults() throws Exception {
+        Path root = temporaryDirectory.resolve("advanced-no-forms");
+        var application = AuthoredRuntimeTestSupport.open(root);
+        Path cataloguePath = root.resolve("catalogue.sqlite");
+        CatalogueTestSupport.importCatalogue(cataloguePath);
+        var catalogue = CatalogueApplicationContext.openReadOnly(cataloguePath);
+        onFxThread(() -> {
+            Stage stage = new Stage();
+            try {
+                var coordinator = sessionCoordinator(catalogue);
+                var navigation = new NavigationService(stage, RESOURCES,
+                        mapFactory(catalogue, application, coordinator, ignored -> true, false));
+                navigation.show(View.START);
+                stage.show();
+                control(stage.getScene().getRoot(), "#scopeEUROPE", ToggleButton.class).fire();
+                control(stage.getScene().getRoot(), "#trainingButton", Button.class).fire();
+                Parent entry = stage.getScene().getRoot();
+                assertEquals(5, control(entry, "#questionCountSpinner", Spinner.class).getValue());
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                control(entry, "#profileComboBox", ComboBox.class).setValue(Boolean.TRUE);
+                assertTrue(control(entry, "#startTrainingButton", Button.class).isDisabled());
+                assertTrue(control(entry, "#publishedAssessmentList", ListView.class).getItems().isEmpty());
+                assertEquals(RESOURCES.getString("assessment.profile.empty"),
+                        ((Label) control(entry, "#publishedAssessmentList", ListView.class).getPlaceholder()).getText());
+                assertTrue(coordinator.session().isEmpty());
+                control(entry, "#backButton", Button.class).fire();
+                control(stage.getScene().getRoot(), "#examinationButton", Button.class).fire();
+                entry = stage.getScene().getRoot();
+                assertEquals("10", control(entry, "#questionCountLabel", Label.class).getText());
+                control(entry, "#authoredSourceButton", RadioButton.class).fire();
+                control(entry, "#profileComboBox", ComboBox.class).setValue(Boolean.TRUE);
+                assertTrue(control(entry, "#startExaminationButton", Button.class).isDisabled());
+                assertTrue(control(entry, "#publishedAssessmentList", ListView.class).getItems().isEmpty());
+                assertTrue(coordinator.session().isEmpty());
+            } finally {
+                stage.close();
+            }
+        });
+    }
+
 
     @Test
     void administratorAttestsApplicabilityAndPublishesAnExactRegionalHybridSnapshot() throws Exception {

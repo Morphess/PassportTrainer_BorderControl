@@ -2,17 +2,22 @@ package ua.passporttrainer.controller;
 
 import java.text.MessageFormat;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ResourceBundle;
 
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.VBox;
 import ua.passporttrainer.model.AssessmentVersion;
+import ua.passporttrainer.model.AdvancedAssessmentProfile;
+import ua.passporttrainer.presentation.PublishedAssessmentPresentation;
+import ua.passporttrainer.service.AuthoredAssessmentSelectionService;
 import ua.passporttrainer.model.GeographicScope;
 import ua.passporttrainer.model.GeographicScopePolicy;
 import ua.passporttrainer.presentation.ScopePresentation;
@@ -25,7 +30,6 @@ import ua.passporttrainer.presentation.QuestionSetProvisionFailureFormatter;
 import ua.passporttrainer.repository.RepositoryAccessException;
 import ua.passporttrainer.service.ExaminationConfigurationFactory;
 import ua.passporttrainer.service.QuizGenerationException;
-import ua.passporttrainer.service.PublishedAssessmentQueryService;
 import ua.passporttrainer.service.QuestionSetProvisionException;
 import ua.passporttrainer.service.QuizSessionCoordinator;
 
@@ -35,10 +39,11 @@ public final class ExaminationConfirmationController {
     private final QuizSessionCoordinator sessionCoordinator;
     private final ExaminationConfigurationFactory configurationFactory;
     private final QuizGenerationFailureFormatter failureFormatter;
-    private final PublishedAssessmentQueryService publishedAssessments;
     private final QuestionSetProvisionFailureFormatter provisionFailureFormatter;
     private final ResourceBundle resources;
     private final ScopePresentation scopePresentation;
+    private final AuthoredAssessmentSelectionService authoredAssessments;
+    private final PublishedAssessmentPresentation publicationPresentation;
     private GeographicScope returnScope = GeographicScope.world();
 
     @FXML private Label scopeContextLabel;
@@ -52,6 +57,7 @@ public final class ExaminationConfirmationController {
     @FXML private RadioButton generatedSourceButton;
     @FXML private RadioButton authoredSourceButton;
     @FXML private VBox publishedAssessmentPanel;
+    @FXML private ComboBox<Boolean> profileComboBox;
     @FXML private ListView<AssessmentVersion> publishedAssessmentList;
     @FXML private Label selectedAssessmentLabel;
     @FXML private Label selectedDescriptionLabel;
@@ -66,16 +72,17 @@ public final class ExaminationConfirmationController {
             NavigationService navigationService, QuizSessionCoordinator sessionCoordinator,
             ExaminationConfigurationFactory configurationFactory,
             QuizGenerationFailureFormatter failureFormatter,
-            PublishedAssessmentQueryService publishedAssessments, ResourceBundle resources
+            AuthoredAssessmentSelectionService authoredAssessments, ResourceBundle resources
     ) {
         this.navigationService = Objects.requireNonNull(navigationService, "navigationService");
         this.sessionCoordinator = Objects.requireNonNull(sessionCoordinator, "sessionCoordinator");
         this.configurationFactory = Objects.requireNonNull(configurationFactory, "configurationFactory");
         this.failureFormatter = Objects.requireNonNull(failureFormatter, "failureFormatter");
-        this.publishedAssessments = Objects.requireNonNull(publishedAssessments, "publishedAssessments");
         this.resources = Objects.requireNonNull(resources, "resources");
         this.scopePresentation = new ScopePresentation(resources);
         provisionFailureFormatter = new QuestionSetProvisionFailureFormatter(resources);
+        this.authoredAssessments = Objects.requireNonNull(authoredAssessments, "authoredAssessments");
+        this.publicationPresentation = new PublishedAssessmentPresentation(resources);
     }
 
     @FXML
@@ -88,11 +95,13 @@ public final class ExaminationConfirmationController {
             setError(null);
             updateSelection();
         });
+        publicationPresentation.configureProfileSelector(profileComboBox, QuizMode.EXAMINATION);
+        profileComboBox.valueProperty().addListener((observable, previous, current) -> refreshAssessments());
         publishedAssessmentList.setCellFactory(ignored -> new ListCell<>() {
             @Override
             protected void updateItem(AssessmentVersion version, boolean empty) {
                 super.updateItem(version, empty);
-                setText(empty || version == null ? null : publicationLabel(version));
+                setText(empty || version == null ? null : publicationPresentation.label(version));
                 setWrapText(true);
             }
         });
@@ -107,8 +116,10 @@ public final class ExaminationConfirmationController {
         publishedAssessmentList.getSelectionModel().clearSelection();
         publishedAssessmentList.getItems().clear();
         try {
-            publishedAssessmentList.getItems().setAll(publishedAssessments.listLaunchableAssessments(returnScope));
-            publishedAssessmentList.setPlaceholder(new Label(resources.getString("examination.authored.empty")));
+            publishedAssessmentList.getItems().setAll(
+                    authoredAssessments.list(returnScope, QuizMode.EXAMINATION, selectedProfile()));
+            publishedAssessmentList.setPlaceholder(publicationPresentation.placeholder(
+                    selectedProfile().isPresent() ? "assessment.profile.empty" : "examination.authored.empty"));
         } catch (RepositoryAccessException | QuestionSetProvisionException failure) {
             String message = resources.getString("examination.authored.error.load");
             publishedAssessmentList.setPlaceholder(new Label(message));
@@ -140,25 +151,13 @@ public final class ExaminationConfirmationController {
                     resources.getString("examination.authored.selected"),
                     selected.title(), selected.versionNumber()));
             selectedDescriptionLabel.setText(selected.description().orElse(""));
-            policySummaryLabel.setText(policyLabel(selected));
+            policySummaryLabel.setText(publicationPresentation.policies(selected));
         }
     }
 
-    private String publicationLabel(AssessmentVersion version) {
-        return MessageFormat.format(resources.getString("examination.authored.item"),
-                version.title(), version.versionNumber(), version.totalQuestionCount(), policyLabel(version))
-                + " · " + scopePresentation.label(version.geographicScope());
-    }
-
-    private String policyLabel(AssessmentVersion version) {
-        String duration = version.duration().map(value -> MessageFormat.format(
-                resources.getString("examination.authored.duration"), value.toSeconds()))
-                .orElseGet(() -> resources.getString("examination.authored.untimed"));
-        String threshold = version.passThresholdPercent().isPresent()
-                ? MessageFormat.format(resources.getString("examination.authored.threshold"),
-                        version.passThresholdPercent().getAsInt())
-                : resources.getString("examination.authored.noThreshold");
-        return resources.getString("examination.source." + version.source().name()) + " · " + duration + " · " + threshold;
+    private Optional<AdvancedAssessmentProfile> selectedProfile() {
+        return Boolean.TRUE.equals(profileComboBox.getValue())
+                ? Optional.of(AdvancedAssessmentProfile.EXAMINATION_30) : Optional.empty();
     }
 
     @FXML
@@ -171,8 +170,9 @@ public final class ExaminationConfirmationController {
                     setError(resources.getString("examination.authored.choose"));
                     return;
                 }
-                configuration = new QuizExecutionConfiguration(QuizMode.EXAMINATION,
-                        selected.executionDefinition());
+                configuration = selectedProfile().isPresent()
+                        ? authoredAssessments.prepare(selected, returnScope, QuizMode.EXAMINATION, selectedProfile())
+                        : new QuizExecutionConfiguration(QuizMode.EXAMINATION, selected.executionDefinition());
             } else {
                 configuration = QuizExecutionConfiguration.generated(configurationFactory.create(),
                         returnScope, GeographicScopePolicy.forScope(returnScope));

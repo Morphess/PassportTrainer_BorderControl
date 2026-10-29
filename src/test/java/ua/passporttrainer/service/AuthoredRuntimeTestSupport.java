@@ -72,6 +72,40 @@ public final class AuthoredRuntimeTestSupport {
         return List.copyOf(questions);
     }
 
+    public static List<QuestionVersion> advancedQuestions(
+            ApplicationDatabaseContext context, int count, Optional<String> mediaId
+    ) {
+        List<QuestionVersion> questions = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            var question = context.adminQuestionService().createDraftQuestion(new QuestionVersionInput(
+                    mediaId.isPresent() ? AuthoredQuestionType.IMAGE_BASED : AuthoredQuestionType.THEORETICAL,
+                    "Навчальне запитання " + (index + 1), Optional.empty(),
+                    Optional.of("Пояснення за незмінною версією " + (index + 1)), Optional.empty(),
+                    List.of(new QuestionOption("a", 0, "Варіант А", false, mediaId),
+                            new QuestionOption("b", 1, "Варіант Б", true, mediaId),
+                            new QuestionOption("c", 2, "Варіант В", false, mediaId),
+                            new QuestionOption("d", 3, "Варіант Г", false, mediaId)),
+                    mediaId, ua.passporttrainer.model.QuestionApplicability.globalNeutral()));
+            context.adminQuestionService().activateQuestion(question.questionId());
+            questions.add(context.adminQuestionService().listQuestionVersions(question.questionId()).getLast());
+        }
+        return List.copyOf(questions);
+    }
+
+    public static AssessmentVersion publishAdvanced(
+            ApplicationDatabaseContext context, List<QuestionVersion> questions,
+            ua.passporttrainer.model.AdvancedAssessmentProfile profile,
+            ua.passporttrainer.model.GeographicScope scope, String title
+    ) {
+        var admin = context.adminAssessmentService();
+        String id = admin.createDraftAssessment(title, Optional.empty()).assessment().assessmentId();
+        admin.configureGeographicScope(id, scope);
+        for (var question : questions) admin.selectQuestion(id, question.versionId());
+        admin.configurePolicies(id, ua.passporttrainer.model.AssessmentOrderingPolicy.SEEDED_RANDOM,
+                true, profile.duration(), java.util.OptionalInt.empty());
+        return admin.publish(id);
+    }
+
     public static Path image(Path path) throws Exception {
         BufferedImage image = new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB);
         image.setRGB(0, 0, 0x2468ac);

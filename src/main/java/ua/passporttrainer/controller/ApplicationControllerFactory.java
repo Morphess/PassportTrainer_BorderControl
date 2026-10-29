@@ -38,6 +38,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     private final AccountSessionService accountSessionService;
     private final CurrentUserResultsService currentUserResultsService;
     private final PublishedAssessmentQueryService publishedAssessments;
+    private final ua.passporttrainer.service.AuthoredAssessmentSelectionService authoredAssessments;
     private final Optional<AdminQuestionBankUiDependencies> adminUiDependencies;
     private final Optional<AdminAssessmentUiDependencies> assessmentUiDependencies;
     private final Throwable catalogueFailure;
@@ -93,13 +94,16 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         this.resources = Objects.requireNonNull(resources, "resources");
         this.abandonmentConfirmation = abandonmentConfirmation;
         this.trainingConfigurationFactory = catalogueContext == null ? null : new TrainingConfigurationFactory();
+        this.authoredAssessments = catalogueContext == null ? null
+                : new ua.passporttrainer.service.AuthoredAssessmentSelectionService(
+                        publishedAssessments, sessionCoordinator::preflight);
         this.scopeAvailabilityService = catalogueContext == null ? Optional.empty() : Optional.of(
                 new ua.passporttrainer.service.ScopeAvailabilityService(
                         catalogueContext.learningService(),
                         ua.passporttrainer.geography.GeographyRegistry.defaultRegistry(),
                         new ua.passporttrainer.service.GeneratedQuestionSetProvider(
                                 catalogueContext.quizGenerationService()),
-                        publishedAssessments, trainingConfigurationFactory));
+                        publishedAssessments, trainingConfigurationFactory, authoredAssessments));
         // The unavailable surface must not initialize a resource that caused startup to fail.
         this.documentTerminology = catalogueContext == null ? null
                 : new DocumentTerminologyPresentation(TerminologyRegistry.defaultRegistry(), resources);
@@ -326,6 +330,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     context.learningService(),
                     trainingConfigurationFactory,
                     trainingFailureFormatter,
+                    authoredAssessments,
                     resources
             );
         }
@@ -335,7 +340,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
                     sessionCoordinator,
                     examinationConfigurationFactory,
                     examinationFailureFormatter,
-                    publishedAssessments,
+                    authoredAssessments,
                     resources
             );
         }

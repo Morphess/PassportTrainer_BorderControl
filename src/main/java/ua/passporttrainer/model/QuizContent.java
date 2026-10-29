@@ -58,12 +58,14 @@ public sealed interface QuizContent permits
         }
     }
 
-    record AuthoredPrompt(String id, String text, Optional<ResolvedRuntimeMedia> media)
+    record AuthoredPrompt(String id, String text, Optional<ResolvedRuntimeMedia> media, Optional<String> explanation)
             implements QuizContent {
         public AuthoredPrompt {
             id = requireText(id, "id");
             text = requireText(text, "text");
             media = Objects.requireNonNull(media, "media");
+            explanation = Objects.requireNonNull(explanation, "explanation");
+            explanation.ifPresent(value -> requireText(value, "explanation"));
         }
     }
 

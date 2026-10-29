@@ -209,7 +209,7 @@ public final class StartController {
                     snapshots.put(scope, service.findAvailability(scope));
                     var availability = snapshots.get(scope);
                     scopeButtons.get(scope).getTooltip().setText(resources.getString(
-                            availability.learningAvailable() || availability.training().available()
+                            availability.learningAvailable() || availability.trainingAvailable()
                                     || availability.examinationAvailable() ? "map.scopeChooseMode" : "map.scopeEmpty"));
                 } catch (RuntimeException failure) {
                     LOGGER.log(System.Logger.Level.WARNING,
@@ -222,7 +222,7 @@ public final class StartController {
         if (scopeMap != null) {
             var unavailableScopes = snapshots.entrySet().stream()
                     .filter(entry -> !entry.getValue().learningAvailable()
-                            && !entry.getValue().training().available()
+                            && !entry.getValue().trainingAvailable()
                             && !entry.getValue().examinationAvailable())
                     .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
             scopeMap.setUnavailableScopes(unavailableScopes);
@@ -248,7 +248,7 @@ public final class StartController {
         if (scopeMap != null) scopeMap.selectScope(scope);
         ScopeAvailabilityService.ScopeAvailability availability = snapshots.get(scope);
         learningButton.setDisable(availability == null || !availability.learningAvailable());
-        trainingButton.setDisable(availability == null || !availability.training().available());
+        trainingButton.setDisable(availability == null || !availability.trainingAvailable());
         examinationButton.setDisable(availability == null || !availability.examinationAvailable());
         countsLabel.setText(availability == null ? "" :
                 MessageFormat.format(resources.getString("map.scopeCounts"),
@@ -256,10 +256,10 @@ public final class StartController {
                         availability.launchablePublicationCount(), availability.learningImageCount()));
         statusLabel.setText(resources.getString(!catalogueAvailable ? "error.catalogueUnavailable"
                 : availability == null ? "map.scopeQueryFailure"
-                : (!availability.learningAvailable() && !availability.training().available()
+                : (!availability.learningAvailable() && !availability.trainingAvailable()
                         && !availability.examinationAvailable() ? "map.scopeEmpty" : "map.scopeChooseMode")));
         explainMode(learningButton, "modes.learning", availability != null && availability.learningAvailable());
-        explainMode(trainingButton, "modes.training", availability != null && availability.training().available());
+        explainMode(trainingButton, "modes.training", availability != null && availability.trainingAvailable());
         explainMode(examinationButton, "modes.examination", availability != null && availability.examinationAvailable());
     }
 

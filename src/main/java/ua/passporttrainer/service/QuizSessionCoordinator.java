@@ -59,6 +59,15 @@ public final class QuizSessionCoordinator {
         this.randomSeedSupplier = Objects.requireNonNull(randomSeedSupplier, "randomSeedSupplier");
     }
 
+    /** Read-only provisioning: no session, owner/identity/seed supplier consumption, timer or lifecycle mutation. */
+    public QuestionSet preflight(QuizExecutionConfiguration selected) {
+        Objects.requireNonNull(selected, "selected");
+        var request = new QuestionSetRequest(1L, ANONYMOUS_USER_ID, selected.mode(), 0L, selected.executionDefinition());
+        QuestionSet questions = questionSetProvider.provide(request);
+        validateQuestionSet(questions, request);
+        return questions;
+    }
+
     public synchronized void configure(QuizExecutionConfiguration acceptedConfiguration) {
         Objects.requireNonNull(acceptedConfiguration, "acceptedConfiguration");
         if (lifecycle == QuizSessionLifecycle.ACTIVE) {
@@ -343,6 +352,19 @@ public final class QuizSessionCoordinator {
         }
         if (request.executionDefinition() instanceof PublishedAssessmentExecutionDefinition published) {
             validatePublication(descriptor, published.assessmentId(), published.versionId());
+        } else if (request.executionDefinition() instanceof ua.passporttrainer.model.ScopedPublishedAssessmentExecutionDefinition scoped) {
+            validatePublication(descriptor, scoped.publication().assessmentId(), scoped.publication().versionId());
+            if (scoped.selectedScope().continentCode().isPresent()
+                    && !scoped.selectedScope().equals(descriptor.geographicScope())) {
+                throw new IllegalStateException("Question provider returned an incompatible geographic scope");
+            }
+            scoped.profile().ifPresent(profile -> {
+                if (profile.mode() != request.mode() || questionSet.questions().size() != profile.questionCount()
+                        || !descriptor.policies().duration().equals(profile.duration())
+                        || questionSet.questions().stream().anyMatch(question -> question.options().size() != 4)) {
+                    throw new IllegalStateException("Question provider returned an incompatible advanced profile");
+                }
+            });
         } else if (request.executionDefinition() instanceof HybridAssessmentExecutionDefinition hybrid) {
             validatePublication(descriptor, hybrid.assessmentId(), hybrid.versionId());
         }

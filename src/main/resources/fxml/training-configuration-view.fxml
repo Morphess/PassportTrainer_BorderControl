@@ -6,6 +6,8 @@
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.RadioButton?>
+<?import javafx.scene.control.ListView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -30,6 +32,19 @@
             <BorderPane.margin>
                 <Insets top="18.0" bottom="18.0" />
             </BorderPane.margin>
+            <HBox spacing="18.0">
+                <RadioButton fx:id="generatedSourceButton" text="%training.source.generated" />
+                <RadioButton fx:id="authoredSourceButton" text="%training.source.authored" />
+            </HBox>
+            <VBox fx:id="publishedAssessmentPanel" spacing="8.0" visible="false" managed="false">
+                <Label text="%assessment.profile.label" />
+                <ComboBox fx:id="profileComboBox" maxWidth="Infinity" accessibleText="%assessment.profile.label" />
+                <ListView fx:id="publishedAssessmentList" prefHeight="170.0" minHeight="100.0" />
+                <Button fx:id="refreshAssessmentsButton" onAction="#refreshAssessments"
+                        text="%examination.authored.refresh" />
+                <Label fx:id="selectedAssessmentLabel" styleClass="support-label" wrapText="true" />
+            </VBox>
+            <VBox fx:id="generatedSettings" spacing="12.0">
             <GridPane hgap="14.0" vgap="14.0">
                 <Label styleClass="section-title" text="%training.questionCount" GridPane.columnIndex="0" GridPane.rowIndex="0" />
                 <Spinner fx:id="questionCountSpinner" editable="false" maxWidth="180.0"
@@ -53,6 +68,7 @@
                           text="%questionType.FIND_ORDINARY_PASSPORT" />
             </VBox>
             <Label fx:id="capacityLabel" styleClass="support-label" wrapText="true" />
+            </VBox>
             <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" />
         </VBox>
     </center>

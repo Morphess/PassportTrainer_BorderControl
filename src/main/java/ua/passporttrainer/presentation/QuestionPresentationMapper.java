@@ -50,7 +50,9 @@ public final class QuestionPresentationMapper {
             case COUNTRY_TO_PASSPORT, FIND_ORDINARY_PASSPORT -> document = question.options().stream()
                     .filter(option -> option.id().equals(question.correctAnswerId()))
                     .map(QuizContent.Document.class::cast).findFirst().orElseThrow();
-            case AUTHORED_MULTIPLE_CHOICE -> { return ""; }
+            case AUTHORED_MULTIPLE_CHOICE -> {
+                return ((QuizContent.AuthoredPrompt) question.subject()).explanation().orElse("");
+            }
             default -> throw new IllegalArgumentException("Unsupported question type");
         }
         var label = terminology.document(document.id());
