@@ -5,6 +5,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
@@ -21,6 +22,11 @@
             <Label styleClass="screen-title" text="%learning.selectionTitle" />
             <Label fx:id="scopeContextLabel" styleClass="support-label" text="%geography.scope.WORLD" wrapText="true" />
             <Label fx:id="messageLabel" styleClass="support-label" text="%learning.selectionNotice" wrapText="true" />
+            <Label id="pradoExplanationLabel" styleClass="support-label" text="%terminology.pradoExplanation" wrapText="true">
+                <tooltip>
+                    <Tooltip text="%terminology.pradoExplanationSource" wrapText="true" />
+                </tooltip>
+            </Label>
         </VBox>
     </top>
     <center>

@@ -926,6 +926,11 @@ class CatalogueUiSmokeTest {
                     control(home.get(), scopeId, ToggleButton.class).fire();
                     control(home.get(), "#learningButton", Button.class).fire();
                     selection.set(stage.get().getScene().getRoot());
+                    Label prado = control(selection.get(), "#pradoExplanationLabel", Label.class);
+                    assertTrue(prado.isVisible() && prado.isWrapText());
+                    assertTrue(prado.getText().contains("категорія A") && prado.getText().contains("тип O"));
+                    assertTrue(prado.getText().contains("не офіційна назва"));
+                    assertTrue(prado.getTooltip().getText().contains("consilium.europa.eu/prado/"));
                     var entities = control(selection.get(), "#entityList", ListView.class);
                     int index = java.util.stream.IntStream.range(0, entities.getItems().size())
                             .filter(i -> ((LearningEntityPresentation) entities.getItems().get(i)).entityId().equals(germany))
@@ -1035,7 +1040,7 @@ class CatalogueUiSmokeTest {
                     home.set(stage.get().getScene().getRoot());
                     assertTrue(control(home.get(), "#scopeWORLD", ToggleButton.class).isSelected());
                     assertTrue(control(home.get(), "#countsLabel", Label.class).getText().contains("521"));
-                    assertTrue(control(home.get(), "#countsLabel", Label.class).getText().contains("23"));
+                    assertTrue(control(home.get(), "#countsLabel", Label.class).getText().contains("27"));
                 });
                 for (var scope : List.of(GeographicScope.world(), GeographicScope.continent(ContinentCode.EUROPE),
                         GeographicScope.continent(ContinentCode.ASIA), GeographicScope.continent(ContinentCode.AFRICA),
@@ -1056,7 +1061,9 @@ class CatalogueUiSmokeTest {
                             String scopeId = scope.continentCode().map(Enum::name).orElse("WORLD");
                             control(home.get(), "#scope" + scopeId, ToggleButton.class).fire();
                             assertFalse(control(home.get(), "#learningButton", Button.class).isDisabled());
-                            assertEquals(scope instanceof GeographicScope.World || scope.continentCode().orElseThrow() == ContinentCode.EUROPE,
+                            assertEquals(scope instanceof GeographicScope.World
+                                            || scope.continentCode().orElseThrow() == ContinentCode.EUROPE
+                                            || scope.continentCode().orElseThrow() == ContinentCode.ASIA,
                                     !control(home.get(), "#trainingButton", Button.class).isDisabled());
                             assertEquals(scope instanceof GeographicScope.World || scope.continentCode().orElseThrow() == ContinentCode.EUROPE,
                                     !control(home.get(), "#examinationButton", Button.class).isDisabled());
@@ -3281,6 +3288,7 @@ class CatalogueUiSmokeTest {
 
             Parent questionRoot = ui.stage().getScene().getRoot();
             questionRootReference.set(questionRoot);
+            assertProfessionalQuestionLabels(questionRoot);
             assertTrue(control(questionRoot, "#submitButton", Button.class).isDisabled());
             assertTrue(control(questionRoot, "#nextButton", Button.class).isDisabled());
             assertEquals(
@@ -3409,6 +3417,7 @@ class CatalogueUiSmokeTest {
             onFxThread(() -> {
                 Parent questionRoot = questionRootReference.get();
                 assertSame(questionRoot, stageReference.get().getScene().getRoot());
+                assertProfessionalQuestionLabels(questionRoot);
                 assertTrue(coordinator.visibleScore().isEmpty());
                 String intended = coordinator.currentQuestion().correctAnswerId();
                 assertEquals(intended, questionOptions(questionRoot).stream()
@@ -3764,8 +3773,10 @@ class CatalogueUiSmokeTest {
         });
     }
 
-    @Test
-    void imageCardQuestionKeepsPreSubmitLabelsNeutralAndRevealsFeedback() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = QuizQuestionType.class,
+            names = {"COUNTRY_TO_PASSPORT", "FIND_ORDINARY_PASSPORT"})
+    void imageCardQuestionKeepsPreSubmitLabelsNeutralAndRevealsFeedback(QuizQuestionType type) throws Exception {
         Path database = temporaryDirectory.resolve("training-image-options-ui.sqlite");
         CatalogueTestSupport.importCatalogue(database);
         CatalogueApplicationContext context = CatalogueApplicationContext.openReadOnly(database);
@@ -3781,10 +3792,11 @@ class CatalogueUiSmokeTest {
                     ignored -> true
             );
             uiReference.set(ui);
-            configureQuestionType(ui.configurationRoot(), QuizQuestionType.COUNTRY_TO_PASSPORT, 1);
+            configureQuestionType(ui.configurationRoot(), type, 1);
             control(ui.configurationRoot(), "#startTrainingButton", Button.class).fire();
             Parent questionRoot = ui.stage().getScene().getRoot();
             questionRootReference.set(questionRoot);
+            assertProfessionalQuestionLabels(questionRoot);
 
             List<ToggleButton> options = questionOptions(questionRoot);
             assertEquals(4, options.size());
@@ -3813,6 +3825,67 @@ class CatalogueUiSmokeTest {
             control(questionRoot, "#nextButton", Button.class).fire();
             assertNotNull(ui.stage().getScene().getRoot().lookup("#mainMenuButton"));
             ui.stage().close();
+        });
+    }
+
+    @Test
+    void ukrainianLegalKindsAndEducationalCardLabelSurviveRealTrainingFeedback() throws Exception {
+        Path database = temporaryDirectory.resolve("ukrainian-document-kinds-ui.sqlite");
+        CatalogueTestSupport.importCatalogue(database);
+        var context = CatalogueApplicationContext.openReadOnly(database);
+        var coordinator = sessionCoordinator(context);
+        AtomicReference<TrainingUi> uiReference = new AtomicReference<>();
+        AtomicReference<Parent> rootReference = new AtomicReference<>();
+        AtomicReference<ua.passporttrainer.model.QuizSession> originalSession = new AtomicReference<>();
+        onFxThread(() -> {
+            var ui = openTrainingConfiguration(context, coordinator,
+                    new FileSystemPassportImageLocator(Path.of("Зразки паспортних документів")), ignored -> true);
+            uiReference.set(ui);
+            configureQuestionType(ui.configurationRoot(), QuizQuestionType.DOCUMENT_TYPE, 4);
+            @SuppressWarnings("unchecked")
+            ComboBox<TrainingScopePresentation> scopes = control(ui.configurationRoot(), "#scopeComboBox", ComboBox.class);
+            String issuer = ua.passporttrainer.terminology.TerminologyRegistry.defaultRegistry()
+                    .entry("document:9ee889b11012a70ce0a829019827181f5130725f151666806e465758738ce065")
+                    .orElseThrow().entityId();
+            scopes.setValue(scopes.getItems().stream().filter(scope -> scope.entityId()
+                    .filter(issuer::equals).isPresent()).findFirst().orElseThrow());
+            control(ui.configurationRoot(), "#startTrainingButton", Button.class).fire();
+            originalSession.set(coordinator.session().orElseThrow());
+            rootReference.set(ui.stage().getScene().getRoot());
+        });
+        for (int index = 0; index < 4; index++) {
+            onFxThread(() -> {
+                Parent root = rootReference.get();
+                var session = coordinator.session().orElseThrow();
+                assertEquals(originalSession.get().id(), session.id());
+                assertEquals(originalSession.get().startedAt(), session.startedAt());
+                assertEquals(originalSession.get().questions(), session.questions());
+                assertProfessionalQuestionLabels(root);
+                String visible = visibleLabelText(root);
+                for (String label : List.of("Паспорт громадянина України для виїзду за кордон",
+                        "Дипломатичний паспорт України", "Службовий паспорт України",
+                        "Внутрішній паспорт (ID-картка)")) {
+                    assertTrue(visible.contains(label), label);
+                }
+                selectQuestionOption(root, coordinator.currentQuestion().correctAnswerId());
+            });
+            awaitFxCondition(() -> !control(rootReference.get(), "#submitButton", Button.class).isDisabled());
+            onFxThread(() -> {
+                Parent root = rootReference.get();
+                boolean card = coordinator.currentQuestion().correctAnswerId().equals("NATIONAL_ID");
+                control(root, "#submitButton", Button.class).fire();
+                Label feedback = control(root, "#feedbackLabel", Label.class);
+                assertTrue(feedback.isVisible());
+                if (card) assertTrue(feedback.getText().contains("Паспорт громадянина України"));
+                control(root, "#nextButton", Button.class).fire();
+            });
+        }
+        onFxThread(() -> {
+            var completed = coordinator.session().orElseThrow();
+            assertEquals(4, completed.answers().size());
+            assertTrue(completed.answers().stream().allMatch(answer -> answer.correct()));
+            assertNotNull(uiReference.get().stage().getScene().getRoot().lookup("#mainMenuButton"));
+            uiReference.get().stage().close();
         });
     }
 
@@ -5280,6 +5353,23 @@ class CatalogueUiSmokeTest {
         return questionRoot.lookupAll(".question-option").stream()
                 .map(ToggleButton.class::cast)
                 .toList();
+    }
+
+    private static String visibleLabelText(Parent root) {
+        root.applyCss();
+        return java.util.stream.Stream.concat(root.lookupAll(".label").stream(), questionOptions(root).stream())
+                .filter(javafx.scene.Node::isVisible).map(javafx.scene.control.Labeled.class::cast)
+                .map(javafx.scene.control.Labeled::getText).collect(java.util.stream.Collectors.joining("\n"));
+    }
+
+    private static void assertProfessionalQuestionLabels(Parent root) {
+        String visible = visibleLabelText(root);
+        assertFalse(visible.toLowerCase(java.util.Locale.ROOT).contains("звичайний паспорт"));
+        assertFalse(visible.contains("національний документ, що посвідчує особу"));
+        assertFalse(visible.contains("не дипломатичний") || visible.contains("не службовий"));
+        for (var code : ua.passporttrainer.model.DocumentType.values()) {
+            assertFalse(visible.contains(code.name()), code.name());
+        }
     }
 
     private static void selectQuestionOption(Parent questionRoot, String optionId) {

@@ -247,11 +247,15 @@ class GlobalCatalogueActivationTest {
     private ReviewDecisionSource priorSource() throws Exception {
         Set<String> newIds = TARGETS.stream().flatMap(t -> java.util.stream.Stream.of(
                 t.entityId(), t.documentId(), t.imageId())).collect(Collectors.toSet());
-        return ReviewDecisionSource.of(ReviewDecisionSource.read(CatalogueTestSupport.REVIEW_SOURCE).records().stream()
+        return ReviewDecisionSource.of(baselineReviewSource().records().stream()
                 .filter(r -> !newIds.contains(r.targetId())).toList());
     }
     private SQLitePassportRepository currentRepository() throws Exception {
-        return new SQLitePassportRepository(CatalogueTestSupport.importCatalogue(directory.resolve("current.sqlite")));
+        Path source = directory.resolve("current.tsv");
+        Files.write(source, baselineReviewSource().canonicalBytes());
+        var provider = new SQLiteConnectionProvider(directory.resolve("current.sqlite"));
+        new PassportCatalogueImporter(provider).rebuild(CatalogueTestSupport.MANIFEST_DIRECTORY, source);
+        return new SQLitePassportRepository(provider);
     }
     private SQLitePassportRepository previousRepository() throws Exception {
         Path source = directory.resolve("prior.tsv");
@@ -259,6 +263,12 @@ class GlobalCatalogueActivationTest {
         var provider = new SQLiteConnectionProvider(directory.resolve("prior.sqlite"));
         new PassportCatalogueImporter(provider).rebuild(CatalogueTestSupport.MANIFEST_DIRECTORY, source);
         return new SQLitePassportRepository(provider);
+    }
+    private static ReviewDecisionSource baselineReviewSource() throws Exception {
+        // Keep this historical 18-to-23 expansion independent of later authorized activations.
+        return ReviewDecisionSource.of(ReviewDecisionSource.read(CatalogueTestSupport.REVIEW_SOURCE)
+                .records().stream().filter(record -> record.decidedAt()
+                        .isBefore(Instant.parse("2026-10-29T00:00:00Z"))).toList());
     }
     private static String id(Target target, ReviewDecisionSource.TargetType kind) {
         return switch (kind) {

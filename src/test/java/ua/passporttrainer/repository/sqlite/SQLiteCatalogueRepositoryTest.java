@@ -127,7 +127,7 @@ class SQLiteCatalogueRepositoryTest {
     void productionCatalogueExposesReviewedCanonicalCandidatePool() {
         List<QuizCandidate> candidates = passportRepository.findQuizEligibleCandidates();
 
-        assertEquals(12, candidates.stream().map(QuizCandidate::entityId).distinct().count());
+        assertEquals(15, candidates.stream().map(QuizCandidate::entityId).distinct().count());
         assertEquals(candidates.size(), candidates.stream().map(QuizCandidate::documentId).distinct().count());
         assertEquals(candidates.size(), candidates.stream().map(QuizCandidate::imageId).distinct().count());
         assertEquals(candidates.size(), candidates.stream().map(QuizCandidate::imageSha256).distinct().count());

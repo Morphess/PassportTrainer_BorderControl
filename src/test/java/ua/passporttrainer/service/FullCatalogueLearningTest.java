@@ -53,10 +53,10 @@ class FullCatalogueLearningTest {
                 .map(LearningDocumentPresentation::imageId).collect(Collectors.toSet());
         for (var image : images) assertTrue(canonicalIds.contains(image.canonicalImageId()));
         var before = repository.findQuizEligibleCandidates();
-        assertEquals(23, before.size());
+        assertEquals(27, before.size());
         assertTrue(before.stream().allMatch(candidate -> candidate.usable()));
         var eligible = before.stream().map(candidate -> candidate.imageId()).collect(Collectors.toSet());
-        assertEquals(23, images.stream().filter(image -> eligible.contains(image.imageId())).count());
+        assertEquals(27, images.stream().filter(image -> eligible.contains(image.imageId())).count());
         for (var issuer : learning.findEntities(WORLD)) learning.findDocuments(issuer.entityId(), WORLD);
         assertEquals(before, repository.findQuizEligibleCandidates(), "Passive browsing cannot activate any image");
         assertTrue(images.stream().filter(LearningDocumentPresentation::copy).noneMatch(image -> eligible.contains(image.imageId())));

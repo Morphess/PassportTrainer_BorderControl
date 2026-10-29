@@ -33,6 +33,12 @@ class TerminologyRegistryTest {
         assertEquals(TerminologyRegistry.Category.PASSPORT, travel.category());
         assertEquals(TerminologyRegistry.NameKind.OFFICIAL_UK, identity.nameKind());
         assertNotEquals(LABELS.document(identity.documentId()).category(), LABELS.document(travel.documentId()).category());
+        var passportLabel = LABELS.document(travel.documentId());
+        assertEquals("Паспорт", passportLabel.category(), "A document category is not a PRADO code or national name");
+        assertFalse(passportLabel.name().contains("PRADO"));
+        assertTrue((passportLabel.detail() + passportLabel.sourceReference()).contains("A/O"),
+                "Classification codes remain explanatory metadata, not the document's name/category");
+        assertTrue(passportLabel.sourceReference().contains("prado-glossary.pdf"));
     }
 
     @Test

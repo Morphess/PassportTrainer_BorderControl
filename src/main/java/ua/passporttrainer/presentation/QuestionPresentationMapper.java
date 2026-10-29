@@ -98,13 +98,14 @@ public final class QuestionPresentationMapper {
                 .map(QuizContent.DocumentTypeValue.class::cast)
                 .map(value -> QuestionOptionPresentation.text(
                         value.id(),
-                        terminology.classificationLabel(value.documentType())
+                        terminology.questionClassificationLabel(value.documentType(), subject.id())
                 ))
                 .toList();
         return new QuestionPresentation(
                 question.id(),
                 question.type(),
-                resources.getString("question.prompt.documentType"),
+                resources.getString(terminology.usesPradoClassification(subject.id())
+                        ? "question.prompt.documentTypePrado" : "question.prompt.documentType"),
                 QuestionLayoutKind.IMAGE_SUBJECT_TEXT_OPTIONS,
                 QuestionSubjectPresentation.image(subject.imageRelativePath()),
                 options
