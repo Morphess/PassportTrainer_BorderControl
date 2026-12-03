@@ -308,3 +308,40 @@
 .results-content .table-cell {
     -fx-padding: 9px 10px;
 }
+
+.border-control-scroll,
+.border-control-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+
+.border-control-scope-option {
+    -fx-font-size: 15px;
+    -fx-text-fill: #e2e8f0;
+}
+
+.border-control-topic {
+    -fx-text-fill: #93c5fd;
+}
+
+.border-control-feedback .label {
+    -fx-text-fill: #e2e8f0;
+    -fx-font-size: 14px;
+}
+
+.border-control-feedback .question-feedback {
+    -fx-font-size: 17px;
+}
+
+.border-control-feedback .feedback-correct {
+    -fx-text-fill: #86efac;
+}
+
+.border-control-feedback .feedback-incorrect {
+    -fx-text-fill: #fca5a5;
+}
+
+.border-control-feedback .border-control-legal-basis {
+    -fx-text-fill: #a9b7ca;
+    -fx-font-style: italic;
+}

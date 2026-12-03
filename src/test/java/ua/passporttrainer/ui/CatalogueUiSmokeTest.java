@@ -25,7 +25,6 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -124,15 +123,7 @@ class CatalogueUiSmokeTest {
 
     @BeforeAll
     static void startJavaFx() throws InterruptedException {
-        CountDownLatch started = new CountDownLatch(1);
-        Platform.startup(started::countDown);
-        assertTrue(started.await(10, TimeUnit.SECONDS), "JavaFX toolkit did not start");
-        Platform.setImplicitExit(false);
-    }
-
-    @AfterAll
-    static void stopJavaFx() {
-        Platform.exit();
+        JavaFxTestToolkit.start();
     }
 
     @Test

@@ -118,6 +118,13 @@ The roadmap preserves the established architecture and product scope. Details re
 - **Later Stage 14:** Assessment Builder/version publication, authored/hybrid runtime integration, and final regression.
 - **Dependencies:** Stage 13 users/authorization/results and the Stage 12 question-provider/result-provenance boundaries.
 
+## 12a. Border-control tests (authored image-based bank)
+
+- **Status:** Delivered as an independent, non-persistent mode alongside generated Learning/Training/Examination.
+- **Goal:** practise border-control document checks on catalogue passport images with terminology from Ukrainian border-control legislation and ICAO Doc 9303.
+- **Delivered:** versioned TSV bank of 37 questions across all 7 continents with SHA-256-pinned image references, explanations and legal basis; strict classpath repository; seeded `BorderControlTestService`; continent selection, question and result views; integrity, service, parser and JavaFX tests.
+- **Later:** migrate the bank into the Stage 14 authored Question Bank once authored/hybrid runtime integration exists; extend coverage per continent after editorial review of additional source images; optional result persistence.
+
 ## 13. Windows release — Stage 15
 
 - **Goal:** deliver and verify the application on its target Windows platform.

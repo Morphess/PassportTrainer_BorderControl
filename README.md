@@ -74,7 +74,8 @@ java --version
 Детальнішу інформацію наведено в документації:
 
 * [Аудит джерельної бази](docs/database-analysis.md);
-* [Архітектура застосунку](docs/architecture.md).
+* [Архітектура застосунку](docs/architecture.md);
+* [Тести з прикордонного контролю](docs/border-control-tests.md).
 
 ## Ліцензія
 

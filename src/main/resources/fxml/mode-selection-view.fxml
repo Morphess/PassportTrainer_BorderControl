@@ -30,6 +30,9 @@
             <Button fx:id="examinationButton" maxWidth="Infinity"
                     onAction="#openExamination" text="%modes.examination" />
             <Label styleClass="support-label" text="%modes.examinationDescription" wrapText="true" />
+            <Button fx:id="borderControlButton" maxWidth="Infinity"
+                    onAction="#openBorderControl" text="%modes.borderControl" />
+            <Label styleClass="support-label" text="%modes.borderControlDescription" textAlignment="CENTER" wrapText="true" />
         </VBox>
     </center>
     <bottom>
