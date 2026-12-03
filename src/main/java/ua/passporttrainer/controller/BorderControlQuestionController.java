@@ -1,21 +1,30 @@
 package ua.passporttrainer.controller;
 
 import java.net.URI;
+import java.time.Duration;
 import java.text.MessageFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 
+import javafx.animation.Animation;
+import javafx.animation.FadeTransition;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import ua.passporttrainer.image.PassportImageLocator;
@@ -42,6 +51,31 @@ public final class BorderControlQuestionController {
     private boolean answerSubmitted;
     private boolean lastQuestion;
     private boolean imageFailure;
+    private Timeline timer;
+
+    private static final double IMAGE_WIDTH = 300.0;
+    private static final double IMAGE_HEIGHT = 320.0;
+    private static final double ZOOMED_IMAGE_WIDTH = 620.0;
+    private static final double ZOOMED_IMAGE_HEIGHT = 640.0;
+
+    @FXML
+    private BorderPane rootPane;
+    @FXML
+    private Label modeChip;
+    @FXML
+    private Label correctChip;
+    @FXML
+    private Label incorrectChip;
+    @FXML
+    private Label streakChip;
+    @FXML
+    private Label timerChip;
+    @FXML
+    private ProgressBar progressBar;
+    @FXML
+    private VBox questionContent;
+    @FXML
+    private ToggleButton zoomButton;
 
     @FXML
     private Label progressLabel;
@@ -104,9 +138,15 @@ public final class BorderControlQuestionController {
         Objects.requireNonNull(legalBasisLabel, "legalBasisLabel was not injected");
         Objects.requireNonNull(submitButton, "submitButton was not injected");
         Objects.requireNonNull(nextButton, "nextButton was not injected");
-        testService.currentSession().orElseThrow(
+        Objects.requireNonNull(rootPane, "rootPane was not injected");
+        Objects.requireNonNull(progressBar, "progressBar was not injected");
+        Objects.requireNonNull(zoomButton, "zoomButton was not injected");
+        BorderControlTestSession session = testService.currentSession().orElseThrow(
                 () -> new IllegalStateException("Border-control question view requires an active test")
         );
+        setVisible(modeChip, session.mistakesReview());
+        rootPane.addEventFilter(KeyEvent.KEY_PRESSED, this::handleShortcut);
+        startTimer();
         documentImageView.setAccessibleText(resources.getString("borderControl.imageAccessible"));
         optionGroup.selectedToggleProperty().addListener((observable, previous, current) -> updateSubmitState());
         showCurrentQuestion();
@@ -127,6 +167,10 @@ public final class BorderControlQuestionController {
         }
         answerSubmitted = true;
         lastQuestion = result.lastQuestion();
+        updateScoreChips();
+        if (lastQuestion) {
+            stopTimer();
+        }
         optionControls.values().forEach(control -> control.setDisable(true));
         showFeedback(result);
         submitButton.setDisable(true);
@@ -142,6 +186,7 @@ public final class BorderControlQuestionController {
             return;
         }
         if (lastQuestion) {
+            stopTimer();
             navigationService.replace(View.BORDER_CONTROL_RESULT);
             return;
         }
@@ -154,6 +199,7 @@ public final class BorderControlQuestionController {
         if (!abandonmentConfirmation.confirmAbandonment(QuizMode.TRAINING)) {
             return;
         }
+        stopTimer();
         testService.abandon();
         navigationService.goBack();
     }
@@ -178,6 +224,8 @@ public final class BorderControlQuestionController {
         nextButton.setText(resources.getString("borderControl.next"));
         contentScrollPane.setVvalue(contentScrollPane.getVmin());
 
+        progressBar.setProgress((double) (session.currentNumber() - 1) / session.totalQuestions());
+        updateScoreChips();
         progressLabel.setText(MessageFormat.format(
                 resources.getString("borderControl.progress"),
                 session.currentNumber(),
@@ -199,6 +247,93 @@ public final class BorderControlQuestionController {
             optionsBox.getChildren().add(control);
         }
         updateSubmitState();
+        FadeTransition fade = new FadeTransition(javafx.util.Duration.millis(220), questionContent);
+        fade.setFromValue(0.0);
+        fade.setToValue(1.0);
+        fade.play();
+    }
+
+    @FXML
+    private void toggleZoom() {
+        boolean zoomed = zoomButton.isSelected();
+        documentImageView.setFitWidth(zoomed ? ZOOMED_IMAGE_WIDTH : IMAGE_WIDTH);
+        documentImageView.setFitHeight(zoomed ? ZOOMED_IMAGE_HEIGHT : IMAGE_HEIGHT);
+        documentImagePane.setPrefWidth(zoomed ? ZOOMED_IMAGE_WIDTH + 20.0 : 320.0);
+        zoomButton.setText(resources.getString(zoomed ? "borderControl.zoomOut" : "borderControl.zoomIn"));
+    }
+
+    private void handleShortcut(KeyEvent event) {
+        KeyCode code = event.getCode();
+        int index = switch (code) {
+            case DIGIT1, NUMPAD1 -> 0;
+            case DIGIT2, NUMPAD2 -> 1;
+            case DIGIT3, NUMPAD3 -> 2;
+            case DIGIT4, NUMPAD4 -> 3;
+            default -> -1;
+        };
+        if (index >= 0) {
+            if (!answerSubmitted && index < optionsBox.getChildren().size()) {
+                ToggleButton option = (ToggleButton) optionsBox.getChildren().get(index);
+                option.setSelected(true);
+                option.requestFocus();
+            }
+            event.consume();
+            return;
+        }
+        if (code == KeyCode.ENTER && !(event.getTarget() instanceof Button)) {
+            if (answerSubmitted) {
+                showNext();
+            } else {
+                submitAnswer();
+            }
+            event.consume();
+        } else if (code == KeyCode.Z && !event.isShortcutDown()) {
+            zoomButton.setSelected(!zoomButton.isSelected());
+            toggleZoom();
+            event.consume();
+        }
+    }
+
+    private void updateScoreChips() {
+        BorderControlTestSession session = testService.currentSession().orElseThrow();
+        correctChip.setText(MessageFormat.format(
+                resources.getString("borderControl.chip.correct"), session.correctCount()));
+        incorrectChip.setText(MessageFormat.format(
+                resources.getString("borderControl.chip.incorrect"), session.incorrectCount()));
+        streakChip.setText(MessageFormat.format(
+                resources.getString("borderControl.chip.streak"), session.currentStreak()));
+        if (answerSubmitted) {
+            progressBar.setProgress((double) session.answeredCount() / session.totalQuestions());
+        }
+        updateTimerChip();
+    }
+
+    private void startTimer() {
+        updateTimerChip();
+        timer = new Timeline(new KeyFrame(javafx.util.Duration.seconds(1), event -> updateTimerChip()));
+        timer.setCycleCount(Animation.INDEFINITE);
+        timer.play();
+        rootPane.sceneProperty().addListener((observable, previous, current) -> {
+            if (current == null) {
+                stopTimer();
+            }
+        });
+    }
+
+    private void stopTimer() {
+        if (timer != null) {
+            timer.stop();
+        }
+    }
+
+    private void updateTimerChip() {
+        testService.currentSession().ifPresent(session -> timerChip.setText(MessageFormat.format(
+                resources.getString("borderControl.chip.timer"), formatDuration(session.elapsed()))));
+    }
+
+    static String formatDuration(Duration duration) {
+        long seconds = Math.max(0L, duration.toSeconds());
+        return String.format("%02d:%02d", seconds / 60, seconds % 60);
     }
 
     private void loadImage(String imageRelativePath) {

@@ -1,5 +1,6 @@
 package ua.passporttrainer.service;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -24,12 +25,22 @@ public final class BorderControlTestService {
 
     private final List<BorderControlQuestion> bank;
     private final LongSupplier seedSupplier;
+    private final Clock clock;
     private BorderControlTestSession session;
 
     public BorderControlTestService(
             BorderControlQuestionRepository repository,
             LongSupplier seedSupplier
     ) {
+        this(repository, seedSupplier, Clock.systemUTC());
+    }
+
+    public BorderControlTestService(
+            BorderControlQuestionRepository repository,
+            LongSupplier seedSupplier,
+            Clock clock
+    ) {
+        this.clock = Objects.requireNonNull(clock, "clock");
         Objects.requireNonNull(repository, "repository");
         this.bank = List.copyOf(repository.findAll());
         this.seedSupplier = Objects.requireNonNull(seedSupplier, "seedSupplier");
@@ -62,6 +73,27 @@ public final class BorderControlTestService {
                     "No border-control questions for continent " + continentScope.orElseThrow()
             );
         }
+        session = new BorderControlTestSession(continentScope, false, prepare(selected), clock);
+        return session;
+    }
+
+    /** Starts a run over only the questions answered incorrectly in the completed current run. */
+    public BorderControlTestSession retryMistakes() {
+        BorderControlTestSession previous = requireSession();
+        if (!previous.completed()) {
+            throw new IllegalStateException("Mistakes can be repeated only after completing the test");
+        }
+        List<BorderControlQuestion> mistakes = previous.mistakes().stream()
+                .map(BorderControlTestSession.Answer::question)
+                .toList();
+        if (mistakes.isEmpty()) {
+            throw new IllegalStateException("The completed test has no mistakes to repeat");
+        }
+        session = new BorderControlTestSession(previous.continentScope(), true, prepare(mistakes), clock);
+        return session;
+    }
+
+    private List<BorderControlQuestion> prepare(List<BorderControlQuestion> selected) {
         Random random = new Random(seedSupplier.getAsLong());
         List<BorderControlQuestion> shuffled = new ArrayList<>(selected);
         Collections.shuffle(shuffled, random);
@@ -71,8 +103,7 @@ public final class BorderControlTestService {
             Collections.shuffle(options, random);
             prepared.add(question.withOptions(options));
         }
-        session = new BorderControlTestSession(continentScope, prepared);
-        return session;
+        return prepared;
     }
 
     /** Starts a fresh run with the same scope as the current or last run. */

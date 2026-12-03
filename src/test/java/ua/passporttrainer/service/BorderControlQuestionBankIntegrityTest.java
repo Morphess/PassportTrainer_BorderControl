@@ -34,7 +34,7 @@ class BorderControlQuestionBankIntegrityTest {
 
     private static final Path MANIFEST = Path.of("data", "passport-manifest");
     private static final Path SOURCE_ASSETS = Path.of("Зразки паспортних документів");
-    private static final int MINIMUM_QUESTIONS_PER_CONTINENT = 3;
+    private static final int MINIMUM_QUESTIONS_PER_CONTINENT = 5;
 
     private static List<BorderControlQuestion> bank;
     private static Map<String, Map<String, String>> imagesByPath;

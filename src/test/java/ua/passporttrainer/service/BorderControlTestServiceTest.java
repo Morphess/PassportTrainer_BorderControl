@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -148,6 +153,67 @@ class BorderControlTestServiceTest {
     }
 
     @Test
+    void sessionTracksStreaksTopicsMistakesAndElapsedTime() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T10:00:00Z"));
+        BorderControlTestService service = new BorderControlTestService(() -> fixtureBank(), () -> 5L, clock);
+        BorderControlTestSession session = service.start(Optional.of("continent:europe"));
+
+        answer(service, session, true);
+        clock.advance(Duration.ofSeconds(30));
+        assertEquals(Duration.ofSeconds(30), session.elapsed());
+        service.advance();
+        answer(service, session, true);
+        assertEquals(2, session.currentStreak());
+        service.advance();
+        clock.advance(Duration.ofSeconds(45));
+        answer(service, session, false);
+        clock.advance(Duration.ofMinutes(5));
+
+        assertEquals(0, session.currentStreak());
+        assertEquals(2, session.bestStreak());
+        assertEquals(1, session.incorrectCount());
+        assertEquals(1, session.mistakes().size());
+        assertFalse(session.mistakes().getFirst().correct());
+        assertEquals(Duration.ofSeconds(75), session.elapsed(), "time stops at the last answer");
+        assertEquals(
+                List.of(new BorderControlTopicScore(BorderControlTopic.DOCUMENT_TYPE, 2, 3)),
+                session.topicScores()
+        );
+        assertFalse(session.mistakesReview());
+    }
+
+    @Test
+    void retryMistakesRepeatsOnlyIncorrectlyAnsweredQuestionsWithTheSameScope() {
+        BorderControlTestService service = service(fixtureBank(), 9L);
+        BorderControlTestSession session = service.start(Optional.of("continent:europe"));
+        assertThrows(IllegalStateException.class, service::retryMistakes);
+
+        answer(service, session, false);
+        String missed = session.currentQuestion().id();
+        service.advance();
+        answer(service, session, true);
+        service.advance();
+        answer(service, session, true);
+
+        BorderControlTestSession review = service.retryMistakes();
+
+        assertTrue(review.mistakesReview());
+        assertEquals(Optional.of("continent:europe"), review.continentScope());
+        assertEquals(List.of(missed), review.questions().stream().map(BorderControlQuestion::id).toList());
+        answer(service, review, true);
+        assertThrows(IllegalStateException.class, service::retryMistakes, "no mistakes left");
+    }
+
+    @Test
+    void gradeThresholds() {
+        assertEquals(BorderControlGrade.EXCELLENT, BorderControlGrade.of(9, 10));
+        assertEquals(BorderControlGrade.GOOD, BorderControlGrade.of(7, 10));
+        assertEquals(BorderControlGrade.GOOD, BorderControlGrade.of(3, 4));
+        assertEquals(BorderControlGrade.NEEDS_WORK, BorderControlGrade.of(6, 10));
+        assertThrows(IllegalArgumentException.class, () -> BorderControlGrade.of(1, 0));
+    }
+
+    @Test
     void emptyBankIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> new BorderControlTestService(List::of, () -> 1L));
     }
@@ -155,6 +221,44 @@ class BorderControlTestServiceTest {
     private static BorderControlTestService service(List<BorderControlQuestion> bank, long seed) {
         BorderControlQuestionRepository repository = () -> bank;
         return new BorderControlTestService(repository, () -> seed);
+    }
+
+    private static void answer(BorderControlTestService service, BorderControlTestSession session, boolean correct) {
+        BorderControlQuestion question = session.currentQuestion();
+        String optionId = question.options().stream()
+                .map(BorderControlOption::id)
+                .filter(id -> id.equals(question.correctOptionId()) == correct)
+                .findFirst()
+                .orElseThrow();
+        service.submitAnswer(optionId);
+    }
+
+    private static final class MutableClock extends Clock {
+
+        private Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     private static List<String> order(BorderControlTestSession session) {

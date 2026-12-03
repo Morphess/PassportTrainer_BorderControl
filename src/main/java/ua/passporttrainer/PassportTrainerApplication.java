@@ -8,6 +8,7 @@ import java.util.SplittableRandom;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.application.Application;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 import ua.passporttrainer.catalogue.CatalogueApplicationContext;
 import ua.passporttrainer.controller.ApplicationControllerFactory;
@@ -73,8 +74,14 @@ public final class PassportTrainerApplication extends Application {
         NavigationService navigationService = new NavigationService(primaryStage, messages, controllerFactory);
 
         primaryStage.setTitle(messages.getString("app.title"));
+        var logo = PassportTrainerApplication.class.getResource("/icons/academy-logo.png");
+        if (logo != null) {
+            primaryStage.getIcons().add(new Image(logo.toExternalForm()));
+        }
         primaryStage.setMinWidth(800);
         primaryStage.setMinHeight(560);
+        primaryStage.setWidth(1120);
+        primaryStage.setHeight(800);
         navigationService.show(initialView);
         primaryStage.show();
     }

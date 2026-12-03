@@ -106,7 +106,8 @@ class BorderControlUiSmokeTest {
                 control(selectionRoot, "#startButton", Button.class).fire();
 
                 BorderControlTestSession session = testService.currentSession().orElseThrow();
-                assertEquals(4, session.totalQuestions());
+                int total = session.totalQuestions();
+                assertTrue(total >= 5, "Australia should have at least five questions");
                 assertTrue(session.questions().stream()
                         .allMatch(question -> question.continentId().equals("continent:australia")));
 
@@ -152,11 +153,33 @@ class BorderControlUiSmokeTest {
                 }
 
                 Parent resultRoot = stage.getScene().getRoot();
-                assertEquals("3", control(resultRoot, "#correctCountLabel", Label.class).getText());
+                assertEquals(Integer.toString(total - 1), control(resultRoot, "#correctCountLabel", Label.class).getText());
                 assertEquals("1", control(resultRoot, "#incorrectCountLabel", Label.class).getText());
-                assertEquals("4", control(resultRoot, "#totalCountLabel", Label.class).getText());
-                assertEquals("75%", control(resultRoot, "#percentageLabel", Label.class).getText());
+                assertEquals(Integer.toString(total), control(resultRoot, "#totalCountLabel", Label.class).getText());
+                assertEquals(
+                        Math.round((total - 1) * 100.0 / total) + "%",
+                        control(resultRoot, "#percentageLabel", Label.class).getText()
+                );
                 assertTrue(control(resultRoot, "#scopeLabel", Label.class).getText().contains("Австралія"));
+                assertFalse(control(resultRoot, "#gradeLabel", Label.class).getText().isBlank());
+                assertEquals(1, resultRoot.lookupAll(".mistake-card").size());
+                assertFalse(resultRoot.lookupAll(".topic-row").isEmpty());
+                Button retryMistakes = control(resultRoot, "#retryMistakesButton", Button.class);
+                assertTrue(retryMistakes.isVisible());
+
+                retryMistakes.fire();
+                BorderControlTestSession review = testService.currentSession().orElseThrow();
+                assertTrue(review.mistakesReview());
+                assertEquals(1, review.totalQuestions());
+                Parent reviewRoot = stage.getScene().getRoot();
+                assertTrue(control(reviewRoot, "#modeChip", Label.class).isVisible());
+                selectOption(reviewRoot, review.currentQuestion().correctOptionId());
+                control(reviewRoot, "#submitButton", Button.class).fire();
+                control(reviewRoot, "#nextButton", Button.class).fire();
+                resultRoot = stage.getScene().getRoot();
+                assertEquals("100%", control(resultRoot, "#percentageLabel", Label.class).getText());
+                assertFalse(control(resultRoot, "#retryMistakesButton", Button.class).isVisible());
+                assertTrue(resultRoot.lookupAll(".mistake-card").isEmpty());
 
                 control(resultRoot, "#repeatButton", Button.class).fire();
                 Parent repeatedRoot = stage.getScene().getRoot();
