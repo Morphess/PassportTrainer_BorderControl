@@ -12,7 +12,9 @@ import ua.passporttrainer.model.QuizMode;
 import ua.passporttrainer.presentation.QuestionPresentationMapper;
 import ua.passporttrainer.presentation.QuizGenerationFailureFormatter;
 import ua.passporttrainer.presentation.UserResultsPresentationMapper;
+import ua.passporttrainer.repository.resource.ClasspathBorderControlQuestionRepository;
 import ua.passporttrainer.service.AccountSessionService;
+import ua.passporttrainer.service.BorderControlTestService;
 import ua.passporttrainer.service.CurrentUserResultsService;
 import ua.passporttrainer.service.ExamResultService;
 import ua.passporttrainer.service.ExaminationConfigurationFactory;
@@ -22,6 +24,7 @@ import ua.passporttrainer.service.TrainingConfigurationFactory;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
+import java.util.SplittableRandom;
 
 /** Creates only the application's explicitly supported FXML controllers. */
 public final class ApplicationControllerFactory implements NavigationControllerFactory {
@@ -44,6 +47,8 @@ public final class ApplicationControllerFactory implements NavigationControllerF
     private final QuizGenerationFailureFormatter examinationFailureFormatter;
     private final ExaminationConfigurationFactory examinationConfigurationFactory;
     private final UserResultsPresentationMapper userResultsPresentationMapper;
+    private final BorderControlTestService borderControlTestService;
+    private final Throwable borderControlFailure;
 
     private ApplicationControllerFactory(
             CatalogueApplicationContext catalogueContext,
@@ -57,9 +62,13 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             Throwable mapFailure,
             PassportImageLocator imageLocator,
             SessionAbandonmentConfirmation abandonmentConfirmation,
-            ResourceBundle resources
+            ResourceBundle resources,
+            BorderControlTestService borderControlTestService,
+            Throwable borderControlFailure
     ) {
         this.catalogueContext = catalogueContext;
+        this.borderControlTestService = borderControlTestService;
+        this.borderControlFailure = borderControlFailure;
         this.sessionCoordinator = sessionCoordinator;
         this.accountSessionService = accountSessionService;
         this.examResultService = examResultService;
@@ -93,6 +102,54 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             SessionAbandonmentConfirmation abandonmentConfirmation,
             ResourceBundle resources
     ) {
+        BorderControlTestService borderControlTestService = null;
+        Throwable borderControlFailure = null;
+        try {
+            SplittableRandom seeds = new SplittableRandom();
+            borderControlTestService = new BorderControlTestService(
+                    ClasspathBorderControlQuestionRepository.loadDefault(), seeds::nextLong
+            );
+        } catch (RuntimeException exception) {
+            borderControlFailure = exception;
+        }
+        return available(
+                catalogueContext, sessionCoordinator, examResultService, accountSessionService,
+                currentUserResultsService, imageLocator, abandonmentConfirmation, resources,
+                borderControlTestService, borderControlFailure
+        );
+    }
+
+    /** Variant with an explicitly supplied border-control test service, used for deterministic tests. */
+    public static ApplicationControllerFactory available(
+            CatalogueApplicationContext catalogueContext,
+            QuizSessionCoordinator sessionCoordinator,
+            ExamResultService examResultService,
+            AccountSessionService accountSessionService,
+            CurrentUserResultsService currentUserResultsService,
+            PassportImageLocator imageLocator,
+            SessionAbandonmentConfirmation abandonmentConfirmation,
+            ResourceBundle resources,
+            BorderControlTestService borderControlTestService
+    ) {
+        return available(
+                catalogueContext, sessionCoordinator, examResultService, accountSessionService,
+                currentUserResultsService, imageLocator, abandonmentConfirmation, resources,
+                Objects.requireNonNull(borderControlTestService, "borderControlTestService"), null
+        );
+    }
+
+    private static ApplicationControllerFactory available(
+            CatalogueApplicationContext catalogueContext,
+            QuizSessionCoordinator sessionCoordinator,
+            ExamResultService examResultService,
+            AccountSessionService accountSessionService,
+            CurrentUserResultsService currentUserResultsService,
+            PassportImageLocator imageLocator,
+            SessionAbandonmentConfirmation abandonmentConfirmation,
+            ResourceBundle resources,
+            BorderControlTestService borderControlTestService,
+            Throwable borderControlFailure
+    ) {
         Objects.requireNonNull(catalogueContext, "catalogueContext");
         Objects.requireNonNull(sessionCoordinator, "sessionCoordinator");
         Objects.requireNonNull(examResultService, "examResultService");
@@ -118,7 +175,8 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         return new ApplicationControllerFactory(
                 catalogueContext, sessionCoordinator, examResultService, accountSessionService,
                 currentUserResultsService, null, mapDefinition, regionLabels, mapFailure,
-                imageLocator, abandonmentConfirmation, resources
+                imageLocator, abandonmentConfirmation, resources,
+                borderControlTestService, borderControlFailure
         );
     }
 
@@ -130,7 +188,7 @@ public final class ApplicationControllerFactory implements NavigationControllerF
         Throwable failure = Objects.requireNonNull(catalogueFailure, "catalogueFailure");
         return new ApplicationControllerFactory(
                 null, null, null, null, null, failure, null, null, failure,
-                imageLocator, null, resources
+                imageLocator, null, resources, null, failure
         );
     }
 
@@ -175,7 +233,26 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             );
         }
         if (controllerType == ModeSelectionController.class) {
-            return new ModeSelectionController(navigationService);
+            return new ModeSelectionController(navigationService, borderControlTestService != null);
+        }
+        if (controllerType == BorderControlSelectionController.class) {
+            return new BorderControlSelectionController(
+                    navigationService, requireBorderControl(), context.continentService(), resources
+            );
+        }
+        if (controllerType == BorderControlQuestionController.class) {
+            return new BorderControlQuestionController(
+                    navigationService,
+                    requireBorderControl(),
+                    imageLocator,
+                    abandonmentConfirmation,
+                    resources
+            );
+        }
+        if (controllerType == BorderControlResultController.class) {
+            return new BorderControlResultController(
+                    navigationService, requireBorderControl(), context.continentService(), resources
+            );
         }
         if (controllerType == LearningEntitySelectionController.class) {
             return new LearningEntitySelectionController(
@@ -269,6 +346,15 @@ public final class ApplicationControllerFactory implements NavigationControllerF
             throw new IllegalStateException("Result services are unavailable", catalogueFailure);
         }
         return currentUserResultsService;
+    }
+
+    private BorderControlTestService requireBorderControl() {
+        if (borderControlTestService == null) {
+            throw new IllegalStateException(
+                    "Border-control question bank is unavailable", borderControlFailure
+            );
+        }
+        return borderControlTestService;
     }
 
     private void requireMap() {
